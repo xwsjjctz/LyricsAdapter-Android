@@ -26,7 +26,7 @@
 | `lyrics/` | 纯 Kotlin 的 LRC/QRC/YRC 解析与歌词行模型；`fixtures/` 记录桌面 `lrcParser.ts` 对同一批输入的解析结果，测试逐项对照 |
 | `library/` | 纯 Kotlin 的曲库模型：`Track`、海报墙布局（`wall/`，窄屏模板与宽屏分带，测试与桌面 TypeScript 的输出逐格比对）、下载文件命名、文件夹同步的增删判断（`FolderSync`） |
 | `update/` | 纯 Kotlin 的应用更新逻辑：版本号的解析与比较（`AppVersion`）、读 GitHub 的发布列表并选出要更新到的版本（`ReleaseFeed`） |
-| `gdrive/` | 纯 Kotlin 的 Google Drive 接入：`DriveAccount`（页面给来的客户端与 token 在同一把 mutex 里写入，存盘前复核 generation）、PKCE（S256）与 `state`、Google Desktop 客户端回调用的 RFC 8252 回环监听（`LoopbackServer`）与回到应用的页面、换取与刷新 token、`files.list` 只读探测；不依赖 `android.*`，流程可在 JVM 上测试 |
+| `gdrive/` | 纯 Kotlin 的 Google Drive 接入：`DriveAccount`（页面给来的客户端与 token 在同一把 mutex 里写入，存盘前复核 generation；断开时取消在途刷新并占住闸门，直到清理完成才放手）、PKCE（S256）与 `state`、Google Desktop 客户端回调用的 RFC 8252 回环监听（`LoopbackServer`）与回到应用的页面、换取与刷新 token、`files.list` 只读探测；不依赖 `android.*`，流程可在 JVM 上测试 |
 | `app/` | 安卓应用：系统文件选择器导入（持久化授权）、标签存入 Room、Media3 后台播放（通知栏、锁屏、耳机拔出暂停）、Apple Music 风格的曲库列表、液态玻璃标签栏、控制栏与菜单、专注模式歌词（点歌词跳转） |
 | `buildSrc/` | 两个安卓工程共用的 cargo-ndk 构建任务 |
 | `spike-android/` | 安卓工程，插桩测试在设备或模拟器上跑同样的检查；构建时用 cargo-ndk 编出 `libaudio_tags.so`。桌面图标打开的是歌词渲染原型（`src/main/kotlin/.../lyrics/`），演示歌词由 `tools/demo-lyrics.mjs` 交给桌面仓库的 `lrcParser.ts` 解析生成，歌词文字是原创的 |

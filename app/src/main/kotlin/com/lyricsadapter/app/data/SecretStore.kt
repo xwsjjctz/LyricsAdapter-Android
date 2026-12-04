@@ -7,6 +7,7 @@ import android.util.Base64
 import android.util.Log
 import java.security.GeneralSecurityException
 import java.security.KeyStore
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -40,20 +41,32 @@ class SecretStore(context: Context) {
             // shared preferences, which anything with root (or a restored backup) can have written.
             val ivSize = bytes.firstOrNull()?.toInt()?.and(0xFF) ?: -1
             if (bytes.size < MIN_STORED_BYTES || ivSize < MIN_IV_BYTES || bytes.size < 1 + ivSize + GCM_TAG_BYTES) {
-                Log.w(TAG, "Dropping malformed secret $name")
-                prefs.edit().remove(name).apply()
+                drop(name, "malformed", null)
                 return null
             }
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(TAG_BITS, bytes, 1, ivSize))
             String(cipher.doFinal(bytes, 1 + ivSize, bytes.size - 1 - ivSize), Charsets.UTF_8)
+        } catch (error: AEADBadTagException) {
+            // The GCM tag does not verify: the value can never decrypt again (a key reset, a restored
+            // backup), so it is deleted instead of failing on every read.
+            drop(name, "tag", error)
+            null
         } catch (error: GeneralSecurityException) {
+            // Anything else may be temporary (the Keystore being locked, for example), so the value stays.
             Log.w(TAG, "Could not decrypt $name", error)
             null
         } catch (error: IllegalArgumentException) {
-            Log.w(TAG, "Malformed secret $name", error)
+            // Undecodable Base64, or an IV the cipher refuses: deterministic damage, dropped.
+            drop(name, "malformed", error)
             null
         }
+    }
+
+    /** Deletes a value that can no longer be read; only its name is logged, never any part of it. */
+    private fun drop(name: String, why: String, error: Throwable?) {
+        if (error == null) Log.w(TAG, "Dropping $why secret $name") else Log.w(TAG, "Dropping $why secret $name", error)
+        prefs.edit().remove(name).apply()
     }
 
     fun put(name: String, value: String?) {

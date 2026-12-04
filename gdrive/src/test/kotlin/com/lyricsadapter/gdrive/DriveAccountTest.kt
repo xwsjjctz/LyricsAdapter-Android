@@ -1,8 +1,10 @@
 package com.lyricsadapter.gdrive
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -166,6 +168,81 @@ class DriveAccountTest {
         assertEquals("new-access", store.tokens?.accessToken)
         assertEquals("refresh-1", store.tokens?.refreshToken)
         assertEquals("refresh_token", formOf(server.takeRequest().body?.utf8().orEmpty())["grant_type"])
+    }
+
+    @Test
+    fun `a disconnect's cleanup cannot clear the tokens of a sign-in that follows it`() = runBlocking {
+        // A refresh holds the critical section, so the disconnect's cleanup has to queue behind it.
+        store.tokens = DriveTokens("old-access", "refresh-1", expiresAtMillis = 0, email = "someone@example.com")
+        store.writeGate = FakeStore.Gate()
+        server.enqueue(MockResponse.Builder().code(200).body(tokenResponse(access = "refresh-access")).build())
+        var browserOpened = 0
+        val account = account(scope) { url ->
+            browserOpened += 1
+            val page = url.toHttpUrl()
+            val redirect = page.queryParameter("redirect_uri")!!
+            val state = page.queryParameter("state")!!
+            scope.launch(Dispatchers.IO) { callback(redirect, state, code = "4/fresh-code") }
+            true
+        }
+
+        account.testRefresh("client-1", null)
+        assertTrue(store.writeGate!!.entered.await(10, TimeUnit.SECONDS), "the refresh must reach the token write")
+
+        account.disconnect()
+        // The gate stays busy until the cleanup has cleared: nothing can start in front of it.
+        assertEquals(DriveAction.Disconnect, account.action.value)
+        account.signIn("client-1", "secret-1")
+        assertEquals(0, browserOpened, "a sign-in asked for during the cleanup must not run")
+
+        store.writeGate!!.release.countDown()
+        withTimeout(11_000) { account.action.first { it == null } }
+        assertEquals(null, store.tokens, "the tokens of the account that was disconnected are gone")
+
+        // Now a sign-in runs to its end, and nothing can clear what it stored.
+        server.enqueue(MockResponse.Builder().code(200).body(tokenResponse(access = "access-2")).build())
+        account.signIn("client-1", "secret-1")
+        assertEquals(DriveOutcome.SignedIn, awaitDone(account))
+        assertEquals("access-2", store.tokens?.accessToken)
+        delay(200)
+        assertEquals("access-2", store.tokens?.accessToken, "no late cleanup may wipe the new sign-in's tokens")
+    }
+
+    @Test
+    fun `a disconnect cancels the refresh an access token call is waiting for`() = runBlocking {
+        store.tokens = DriveTokens("old-access", "refresh-1", expiresAtMillis = 0, email = "someone@example.com")
+        store.writeGate = FakeStore.Gate()
+        server.enqueue(MockResponse.Builder().code(200).body(tokenResponse(access = "new-access")).build())
+        val account = account(scope) { true }
+
+        val caller = async(Dispatchers.Default) { runCatching { account.accessToken() } }
+        assertTrue(store.writeGate!!.entered.await(10, TimeUnit.SECONDS), "the refresh must reach the token write")
+
+        account.disconnect()
+        store.writeGate!!.release.countDown()
+
+        val result = caller.await()
+        assertTrue(result.isFailure, "a disconnected account must not hand out a token: ${result.getOrNull()}")
+        assertTrue(
+            result.exceptionOrNull() is CancellationException,
+            "the refresh must be cancelled, not return a token: ${result.exceptionOrNull()}",
+        )
+        withTimeout(11_000) { account.action.first { it == null } }
+        assertEquals(null, store.tokens, "the cancelled refresh must not leave a token behind")
+        assertEquals(DriveOutcome.SignedOut, account.outcome.value)
+    }
+
+    @Test
+    fun `an access token asked for after a disconnect is refused`() = runBlocking {
+        store.tokens = DriveTokens("old-access", "refresh-1", expiresAtMillis = 2_000_000, email = "someone@example.com")
+        val account = account(scope) { true }
+
+        account.disconnect()
+        val result = runCatching { account.accessToken() }
+
+        assertTrue(result.exceptionOrNull() is CancellationException, "nothing may be handed out: ${result.getOrNull()}")
+        withTimeout(11_000) { account.action.first { it == null } }
+        assertEquals(null, store.tokens)
     }
 
     private fun account(scope: CoroutineScope, openBrowser: (String) -> Boolean) = DriveAccount(

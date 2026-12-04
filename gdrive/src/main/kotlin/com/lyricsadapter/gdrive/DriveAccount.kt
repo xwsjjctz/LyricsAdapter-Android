@@ -3,6 +3,8 @@ package com.lyricsadapter.gdrive
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -11,8 +13,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.IOException
 
-/** The one action the page is running, so its buttons wait for it. */
-enum class DriveAction { SignIn, Refresh, List }
+/**
+ * What the gate is busy with, so the page's buttons wait for it. [Disconnect] is
+ * the cleanup that follows [DriveAccount.disconnect]: it keeps the gate busy
+ * until the tokens are gone, so a sign-in cannot slip in front of it.
+ */
+enum class DriveAction { SignIn, Refresh, List, Disconnect }
 
 /** What the last action did, for the page to show; a failure is a message to read, never a token. */
 sealed interface DriveOutcome {
@@ -83,9 +89,10 @@ private const val EXPIRY_MARGIN_MILLIS = 60_000L
  * The flows run on [scope] (the app's, not a screen's): the browser takes the
  * user away, so rotating the phone or leaving the app must not close the socket
  * the callback arrives at. [disconnect] is the one entry point that cannot wait
- * for the lock — it has to cancel and close first, which is what makes a waiting
- * flow leave the section — so its own state change is queued behind the flow and
- * therefore always lands after whatever that flow managed to store.
+ * for the lock — it has to bump the generation, cancel and close first, which is
+ * what makes a waiting flow leave the section — so its clearing runs as the
+ * gate's last action, keeping the gate busy until it has done so. That barrier is
+ * what keeps a late clear away from the tokens of a sign-in started afterwards.
  */
 class DriveAccount(
     private val store: DriveAccountStore,
@@ -97,9 +104,17 @@ class DriveAccount(
 ) {
     private val mutex = Mutex()
 
-    /** Bumped inside the critical section by [disconnect]: a flow started before it must not keep what it fetched. */
+    /** Bumped by [disconnect] before anything else, so a flow that is under way fails its next check. */
     @Volatile
     private var generation = 0
+
+    /**
+     * True from [disconnect] until its cleanup has run under the mutex. Nothing
+     * may hand out a token meanwhile: the tokens are still in the store until the
+     * cleanup gets the lock, but they belong to an account the user has forgotten.
+     */
+    @Volatile
+    private var disconnectPending = false
 
     /** Set by every action, so a cancelled one that finishes late cannot clear a newer one's state. */
     private var actionMark = 0
@@ -107,6 +122,10 @@ class DriveAccount(
     /** The socket a running authorisation waits on; [disconnect] closes it to end that wait. */
     @Volatile
     private var pending: LoopbackServer? = null
+
+    /** The refresh an [accessToken] call is waiting for, which [disconnect] cancels. */
+    @Volatile
+    private var tokenInFlight: Job? = null
 
     private var runningJob: Job? = null
 
@@ -128,10 +147,14 @@ class DriveAccount(
      * there is no Custom Tabs host), takes the code back through the socket after
      * checking it against a random `state`, and trades it for tokens with the PKCE
      * verifier that never left the app.
+     *
+     * False when the gate is busy — another action, or the cleanup of a disconnect —
+     * in which case nothing was read, saved or opened.
      */
-    fun signIn(clientId: String, clientSecret: String?) {
-        act(DriveAction.SignIn) {
+    fun signIn(clientId: String, clientSecret: String?): Boolean {
+        return act(DriveAction.SignIn) {
             mutex.withLock {
+                checkActiveLocked()
                 applyClientLocked(clientId, clientSecret)
                 val client = clientLocked()
                 val attempt = generation
@@ -158,22 +181,24 @@ class DriveAccount(
     }
 
     /** Refreshes on purpose, the gate's own check that the refresh token Google gave still works. */
-    fun testRefresh(clientId: String, clientSecret: String?) {
-        act(DriveAction.Refresh) {
+    fun testRefresh(clientId: String, clientSecret: String?): Boolean {
+        return act(DriveAction.Refresh) {
             mutex.withLock {
+                checkActiveLocked()
                 applyClientLocked(clientId, clientSecret)
                 val stored = store.readTokens() ?: throw DriveException("Not signed in")
-                DriveOutcome.Refreshed(refreshLocked(stored).expiresAtMillis)
+                DriveOutcome.Refreshed(refreshLocked(generation, stored).expiresAtMillis)
             }
         }
     }
 
     /** Lists the first five entries of the account's root, the read that proves the token and the scope. */
-    fun testListRoot(clientId: String, clientSecret: String?) {
-        act(DriveAction.List) {
+    fun testListRoot(clientId: String, clientSecret: String?): Boolean {
+        return act(DriveAction.List) {
             mutex.withLock {
+                checkActiveLocked()
                 applyClientLocked(clientId, clientSecret)
-                DriveOutcome.Listed(api.listRootFiles(tokenLocked()))
+                DriveOutcome.Listed(api.listRootFiles(tokenLocked(generation)))
             }
         }
     }
@@ -192,32 +217,69 @@ class DriveAccount(
      * Forgets the account: the tokens go, the client id and secret stay so the
      * gate can be run again without retyping them.
      *
-     * Cancelling and closing come first because they are what lets a running flow
-     * leave the critical section; the state change is then queued behind it, so a
-     * token a cancelled attempt still manages to write is cleared after it.
+     * The generation is bumped and [disconnectPending] set at once, so a flow
+     * that is under way (or a refresh an [accessToken] call is waiting for)
+     * cannot hand out or keep what it finds. The in-flight work is then cancelled
+     * and the loopback socket closed — that is what lets a running flow leave the
+     * critical section — and the cleanup becomes the gate's action, keeping the
+     * page busy until the tokens are gone. Because of that barrier no later sign-in
+     * can start in front of the cleanup, so this clear can never wipe tokens that
+     * belong to a newer account.
      */
     fun disconnect() {
+        generation += 1
+        disconnectPending = true
+        tokenInFlight?.cancel()
+        tokenInFlight = null
         actionMark += 1
         runningJob?.cancel()
         runningJob = null
         pending?.let { runCatching { it.close() } }
         pending = null
-        running.value = null
         result.value = DriveOutcome.SignedOut
-        scope.launch {
-            mutex.withLock {
-                generation += 1
-                store.clearTokens()
-                state.value = readState()
+        running.value = DriveAction.Disconnect
+        val mark = actionMark
+        runningJob = scope.launch {
+            try {
+                mutex.withLock {
+                    // A later disconnect cancels this cleanup and owns the clearing itself.
+                    if (actionMark == mark) {
+                        store.clearTokens()
+                        disconnectPending = false
+                        state.value = readState()
+                    }
+                }
+            } finally {
+                if (actionMark == mark) running.value = null
             }
         }
     }
 
-    /** An access token a later cloud slot can use, refreshed first when it is about to run out. */
-    suspend fun accessToken(): String = mutex.withLock { tokenLocked() }
+    /**
+     * An access token a later cloud slot can use, refreshed first when it is about
+     * to run out. The refresh is cancelled by [disconnect], and the token is only
+     * returned when the account is still the one this call started with: a
+     * disconnected account never hands out an old or freshly refreshed token.
+     */
+    suspend fun accessToken(): String = mutex.withLock {
+        checkActiveLocked()
+        val attempt = generation
+        val token = coroutineScope {
+            val work = async { tokenLocked(attempt) }
+            tokenInFlight = work
+            try {
+                work.await()
+            } finally {
+                if (tokenInFlight === work) tokenInFlight = null
+            }
+        }
+        if (disconnectPending || generation != attempt) throw CancellationException("Disconnected")
+        token
+    }
 
-    private fun act(action: DriveAction, block: suspend () -> DriveOutcome) {
-        if (running.value != null) return
+    /** Runs [block] as the gate's action; false when another one (or a disconnect's cleanup) is still busy. */
+    private fun act(action: DriveAction, block: suspend () -> DriveOutcome): Boolean {
+        if (running.value != null) return false
         running.value = action
         actionMark += 1
         val mark = actionMark
@@ -237,6 +299,7 @@ class DriveAccount(
                 if (actionMark == mark) running.value = null
             }
         }
+        return true
     }
 
     /**
@@ -262,17 +325,21 @@ class DriveAccount(
     }
 
     /** The token to send now: the stored one while it lasts, otherwise a fresh one from the refresh token. */
-    private suspend fun tokenLocked(): String {
+    private suspend fun tokenLocked(attempt: Int): String {
         val stored = store.readTokens() ?: throw DriveException("Not signed in")
-        return if (stored.expiresWithin(now(), EXPIRY_MARGIN_MILLIS)) refreshLocked(stored).accessToken else stored.accessToken
+        return if (stored.expiresWithin(now(), EXPIRY_MARGIN_MILLIS)) refreshLocked(attempt, stored).accessToken else stored.accessToken
     }
 
-    private suspend fun refreshLocked(current: DriveTokens): DriveTokens {
+    private suspend fun refreshLocked(attempt: Int, current: DriveTokens): DriveTokens {
         val client = clientLocked()
-        val attempt = generation
         val fresh = oauth.refresh(client, current)
         storeLocked(attempt, fresh)
         return fresh
+    }
+
+    /** Refuses work that was started before a [disconnect] but only reached the critical section after it. */
+    private fun checkActiveLocked() {
+        if (disconnectPending) throw CancellationException("Disconnected")
     }
 
     /**

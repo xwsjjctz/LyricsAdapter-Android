@@ -48,10 +48,10 @@ fun GoogleDriveGroup(container: AppContainer) {
     val idle = action == null
 
     // Every action hands the page's fields to the flow, which saves them inside the same critical
-    // section that writes the tokens; the secret then leaves the field at once.
-    fun start(signIn: (clientId: String, clientSecret: String?) -> Unit) {
-        signIn(clientIdField, secretField.takeIf(String::isNotBlank))
-        secretField = ""
+    // section that writes the tokens; the secret then leaves the field at once — unless the gate was
+    // busy, in which case nothing ran and the field keeps what was typed.
+    fun start(action: (clientId: String, clientSecret: String?) -> Boolean) {
+        if (action(clientIdField, secretField.takeIf(String::isNotBlank))) secretField = ""
     }
 
     SettingsGroup(title = stringResource(R.string.gdrive_title), footer = stringResource(R.string.gdrive_footer)) {
@@ -111,7 +111,12 @@ fun GoogleDriveGroup(container: AppContainer) {
         }
         if (account.connected) {
             RowDivider()
-            SettingsRow(stringResource(R.string.gdrive_disconnect), danger = true, chevron = false, onClick = drive::disconnect)
+            SettingsRow(
+                stringResource(R.string.gdrive_disconnect),
+                danger = true,
+                chevron = false,
+                onClick = if (idle) ({ drive.disconnect() }) else null,
+            )
         }
     }
 }
