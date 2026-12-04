@@ -51,7 +51,6 @@ import com.lyricsadapter.app.ui.focus.flowingBackgroundSupported
 import com.lyricsadapter.app.data.AppSettings
 import com.lyricsadapter.app.data.ColorMode
 import com.lyricsadapter.app.data.CloudSource
-import com.lyricsadapter.app.data.SourceHealth
 import com.lyricsadapter.app.data.SourceState
 import com.lyricsadapter.app.ui.ConfiguredCheck
 import com.lyricsadapter.app.ui.ContextMenu
@@ -276,14 +275,11 @@ private fun FocusPage(settings: AppSettings) {
 /** The clouds the settings page can set up, in the order the slot lists them. */
 private val CLOUD_SOURCES = listOf(CloudSource.WebDav, CloudSource.GDrive)
 
-/** A cloud is reachable unless its last attempt failed, exactly as the slot counts it. */
-private fun Map<CloudSource, SourceHealth>.reachable(source: CloudSource): Boolean =
-    this[source]?.state != SourceState.Unreachable
-
 /**
  * The cloud slot's settings: a picker naming the cloud being set up — with a green tick
- * beside every cloud that is set up and answering — and under it only that cloud's panel.
- * 123Pan is the name the WebDAV slot goes by here; what it saves stays a WebDAV library.
+ * beside every cloud that is set up and has answered — and under it only that cloud's
+ * panel. 123Pan is the name the WebDAV slot goes by here; what it saves stays a WebDAV
+ * library.
  */
 @Composable
 private fun CloudPage(container: AppContainer) {
@@ -294,11 +290,13 @@ private fun CloudPage(container: AppContainer) {
     // One cloud set up opens with that one; otherwise 123Pan, the cloud the slot lists first.
     var source by rememberSaveable { mutableStateOf(if (saved == null && account.connected) CloudSource.GDrive else CloudSource.WebDav) }
     val ready: (CloudSource) -> Boolean = { cloud ->
-        when (cloud) {
-            CloudSource.WebDav -> saved != null && health.reachable(cloud)
+        val configured = when (cloud) {
+            CloudSource.WebDav -> saved != null
             // My Drive is the music folder until another is picked, so an authorised account is a working source.
-            CloudSource.GDrive -> account.connected && health.reachable(cloud)
+            CloudSource.GDrive -> account.connected
         }
+        // Only a cloud that answered gets the tick; never reached yet is not the same as working.
+        configured && health[cloud]?.state == SourceState.Connected
     }
     CloudSourcePicker(source, ready, onSelect = { source = it })
     when (source) {
