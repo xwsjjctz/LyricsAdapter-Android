@@ -233,6 +233,30 @@ class DriveAccountTest {
     }
 
     @Test
+    fun `concurrent 401s share one token refresh`() = runBlocking {
+        store.tokens = DriveTokens("old-access", "refresh-1", expiresAtMillis = 2_000_000, email = "someone@example.com")
+        server.enqueue(MockResponse.Builder().code(200).body(tokenResponse(access = "new-access", refresh = null)).build())
+        val account = account(scope) { true }
+
+        val first = async(Dispatchers.Default) { runCatching { account.replaceAccessToken("old-access") } }
+        val second = async(Dispatchers.Default) { runCatching { account.replaceAccessToken("old-access") } }
+
+        assertEquals("new-access", first.await().getOrThrow())
+        assertEquals("new-access", second.await().getOrThrow())
+        assertEquals("new-access", store.tokens?.accessToken)
+        assertEquals(1, server.requestCount, "the second refusal finds the token already replaced and asks for nothing")
+    }
+
+    @Test
+    fun `replacing a token that was already renewed asks for nothing`() = runBlocking {
+        store.tokens = DriveTokens("newer-access", "refresh-1", expiresAtMillis = 2_000_000, email = "someone@example.com")
+        val account = account(scope) { true }
+
+        assertEquals("newer-access", account.replaceAccessToken("stale-access"))
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
     fun `an access token asked for after a disconnect is refused`() = runBlocking {
         store.tokens = DriveTokens("old-access", "refresh-1", expiresAtMillis = 2_000_000, email = "someone@example.com")
         val account = account(scope) { true }

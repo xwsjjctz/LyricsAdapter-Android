@@ -161,6 +161,8 @@
     <string name="gdrive_syncing">同期中…</string>
     <string name="gdrive_sync_done">%2$d 個のフォルダから %1$d 曲を読みました</string>
     <string name="gdrive_sync_none">まだ同期していません</string>
+    <string name="gdrive_sync_cancel">同期を中止</string>
+    <string name="gdrive_sync_cancelled">同期を中止しました。ライブラリはそのままです</string>
     <string name="gdrive_sync_truncated">フォルダが上限を超えたため同期を中止し、ライブラリはそのままにしました</string>
     <string name="gdrive_unreachable">Google Drive に接続できないため曲を隠しています。3 日間つながらないとローカルキャッシュを削除します。</string>
     <string name="cloud_source_webdav">WebDAV</string>

@@ -177,6 +177,8 @@
     <string name="gdrive_syncing">正在同步…</string>
     <string name="gdrive_sync_done">已读到 %1$d 首，走过 %2$d 个目录</string>
     <string name="gdrive_sync_none">还没有同步过</string>
+    <string name="gdrive_sync_cancel">取消同步</string>
+    <string name="gdrive_sync_cancelled">已取消同步，曲库保持原样</string>
     <string name="gdrive_sync_truncated">目录超过上限，本次同步未完成，曲库保持原样</string>
     <string name="gdrive_unreachable">Google Drive 暂时连不上，曲库先隐藏；连续 3 天连不上会清掉本地缓存。</string>
     <string name="cloud_source_webdav">WebDAV</string>

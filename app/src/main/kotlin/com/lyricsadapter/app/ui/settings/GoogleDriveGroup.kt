@@ -190,10 +190,14 @@ fun GoogleDriveGroup(container: AppContainer) {
         SettingsGroup(title = stringResource(R.string.gdrive_sync_title)) {
             SettingsRow(
                 stringResource(if (sync.running) R.string.gdrive_syncing else R.string.gdrive_sync_now),
-                detail = syncSummary(sync.probed, sync.found, sync.foldersScanned, sync.running, sync.truncated, sync.error, sync.finishedAtMillis),
+                detail = syncSummary(sync.probed, sync.found, sync.foldersScanned, sync.running, sync.truncated, sync.cancelled, sync.error, sync.finishedAtMillis),
                 chevron = false,
                 onClick = if (sync.running) null else ({ container.gdriveCloud.refresh() }),
             )
+            if (sync.running) {
+                RowDivider()
+                SettingsRow(stringResource(R.string.gdrive_sync_cancel), danger = true, chevron = false, onClick = container.gdriveCloud::cancelSync)
+            }
         }
         if (sources.isEmpty()) TextNote(stringResource(R.string.gdrive_unreachable))
     }
@@ -237,10 +241,11 @@ private fun TextNote(text: String) {
 
 /** What a sync found, in words; a truncated scan says so rather than pretending the list is complete. */
 @Composable
-private fun syncSummary(probed: Int, found: Int, folders: Int, running: Boolean, truncated: Boolean, error: String?, finishedAt: Long): String = when {
+private fun syncSummary(probed: Int, found: Int, folders: Int, running: Boolean, truncated: Boolean, cancelled: Boolean, error: String?, finishedAt: Long): String = when {
     running -> stringResource(R.string.gdrive_syncing)
     truncated -> stringResource(R.string.gdrive_sync_truncated)
     error != null -> error
+    cancelled -> stringResource(R.string.gdrive_sync_cancelled)
     finishedAt > 0 -> stringResource(R.string.gdrive_sync_done, probed, folders)
     else -> stringResource(R.string.gdrive_sync_none)
 }

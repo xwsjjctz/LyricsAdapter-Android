@@ -54,7 +54,7 @@ class DriveApiTest {
         assertEquals("/drive/v3/files", request.url.encodedPath)
         assertEquals("5", request.url.queryParameter("pageSize"))
         assertEquals("'root' in parents and trashed = false", request.url.queryParameter("q"))
-        assertEquals("nextPageToken,files(id,name,mimeType,size,modifiedTime,md5Checksum,shortcutDetails)", request.url.queryParameter("fields"))
+        assertEquals("nextPageToken,files(id,name,mimeType,size,modifiedTime,md5Checksum,trashed,shortcutDetails)", request.url.queryParameter("fields"))
         assertEquals("Bearer access-1", request.headers["Authorization"])
         assertEquals(
             listOf(
@@ -148,6 +148,61 @@ class DriveApiTest {
             ),
             scan.songs.map { it.file.name to it.lrc?.id },
         )
+    }
+
+    @Test
+    fun `describes a song behind a shortcut with the target's own size and checksum`() = runTest {
+        server.enqueue(
+            files(
+                """{"id":"s1","name":"Live Song","mimeType":"application/vnd.google-apps.shortcut",""" +
+                    """"shortcutDetails":{"targetId":"target-1","targetMimeType":"audio/flac"}}""",
+                """{"id":"gone","name":"Gone","mimeType":"application/vnd.google-apps.shortcut",""" +
+                    """"shortcutDetails":{"targetId":"target-2","targetMimeType":"audio/flac"}}""",
+            ),
+        )
+        server.enqueue(
+            MockResponse.Builder().code(200)
+                .body("""{"id":"target-1","name":"real.flac","mimeType":"audio/flac","size":"4321",""" +
+                    """"modifiedTime":"2026-12-01T10:00:00.000Z","md5Checksum":"live-md5","trashed":false}""").build(),
+        )
+        server.enqueue(MockResponse.Builder().code(404).body("""{"error":{"message":"notFound"}}""").build())
+
+        val scan = api().scanAudioFiles("access-1", folderId = "root")
+
+        val song = scan.songs.single()
+        assertEquals("target-1", song.file.id)
+        assertEquals("Live Song", song.file.name, "the shortcut's name is what the user sees")
+        assertEquals(4321, song.file.size)
+        assertEquals("live-md5", song.file.md5Checksum)
+        assertEquals("2026-12-01T10:00:00.000Z", song.file.modifiedTime)
+        val listing = server.takeRequest()
+        val live = server.takeRequest()
+        val gone = server.takeRequest()
+        assertEquals("/drive/v3/files/target-1", live.url.encodedPath)
+        assertEquals("id,name,mimeType,size,modifiedTime,md5Checksum,trashed", live.url.queryParameter("fields"))
+        assertEquals("/drive/v3/files/target-2", gone.url.encodedPath, "a target that is gone is asked for once and skipped")
+        assertEquals("'root' in parents and trashed = false", listing.url.queryParameter("q"))
+    }
+
+    @Test
+    fun `a shortcut back into the tree does not make a short scan look truncated`() = runTest {
+        server.enqueue(files(folderShortcut("back", "root", "Root again")))
+
+        val scan = api().scanAudioFiles("access-1", folderId = "root", maxFolders = 1)
+
+        assertEquals(1, scan.foldersScanned)
+        assertFalse(scan.truncated, "the queue holds no folder that was already walked")
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun `a media address is only built for a well-formed Drive id`() {
+        assertEquals("https://www.googleapis.com/drive/v3/files/abc-123_X?alt=media", driveMediaUrl("abc-123_X"))
+        assertFailsWith<IllegalArgumentException> { driveMediaUrl("../../etc/passwd") }
+        assertFailsWith<IllegalArgumentException> { driveMediaUrl("a/b") }
+        assertFailsWith<IllegalArgumentException> { driveMediaUrl("") }
+        assertTrue(isDriveFileId("0B1234abcdEFGH"))
+        assertFalse(isDriveFileId("has space"))
     }
 
     @Test

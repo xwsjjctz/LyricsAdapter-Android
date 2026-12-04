@@ -39,6 +39,7 @@ data class CloudSync(
     val found: Int = 0,
     val probed: Int = 0,
     val truncated: Boolean = false,
+    val cancelled: Boolean = false,
     val error: String? = null,
     val finishedAtMillis: Long = 0,
 )
@@ -72,6 +73,9 @@ class GDriveLibrary(
     private val syncState = MutableStateFlow(CloudSync())
     private var job: Job? = null
 
+    /** Which sync is the current one: a replaced or cancelled sync may not write the status or the progress any more. */
+    private var attempt = 0
+
     val tracks: StateFlow<List<CloudTrack>> = state.asStateFlow()
     val status: StateFlow<CloudStatus> = statusState.asStateFlow()
     val sync: StateFlow<CloudSync> = syncState.asStateFlow()
@@ -79,7 +83,7 @@ class GDriveLibrary(
     init {
         scope.launch(Dispatchers.IO) {
             account.account.collect { drive ->
-                job?.cancel()
+                cancelJob()
                 if (!drive.connected) {
                     state.value = emptyList()
                     statusState.value = CloudStatus.NotConnected
@@ -94,44 +98,90 @@ class GDriveLibrary(
     /** Scans the music root again; one already running is replaced. */
     fun refresh() {
         if (!account.account.value.connected) return
-        job?.cancel()
+        cancelJob()
+        val mine = attempt
         syncState.value = CloudSync(running = true)
+        statusState.value = CloudStatus.Loading
         job = scope.launch(Dispatchers.IO) {
-            statusState.value = CloudStatus.Loading
             try {
-                load()
-                health.markConnected(CloudSource.GDrive)
+                load(mine)
+                if (attempt != mine) return@launch
                 statusState.value = CloudStatus.Idle
             } catch (cancelled: CancellationException) {
+                // A cancelled scan leaves the list alone; saying so is up to cancelSync().
+                if (attempt == mine) statusState.value = CloudStatus.Idle
                 throw cancelled
             } catch (error: ScanTruncated) {
-                // A scan that stopped early is an answer to show, not a reason to hide the account.
-                statusState.value = CloudStatus.Failed(error.message.orEmpty())
-                syncState.value = syncState.value.copy(running = false, truncated = true, error = error.message, finishedAtMillis = System.currentTimeMillis())
+                // A scan that stopped early is an answer to show, not a reason to hide the account:
+                // load() has already marked the cloud connected, so the songs it had stay visible.
+                if (attempt == mine) {
+                    statusState.value = CloudStatus.Failed(error.message.orEmpty())
+                    syncState.value = syncState.value.copy(
+                        running = false,
+                        truncated = true,
+                        error = error.message,
+                        finishedAtMillis = System.currentTimeMillis(),
+                    )
+                }
             } catch (error: DriveException) {
                 Log.w(TAG, "Could not load the Drive library", error)
                 health.markUnreachable(CloudSource.GDrive)
-                statusState.value = CloudStatus.Failed(error.message.orEmpty())
-                syncState.value = syncState.value.copy(running = false, error = error.message, finishedAtMillis = System.currentTimeMillis())
+                if (attempt == mine) {
+                    statusState.value = CloudStatus.Failed(error.message.orEmpty())
+                    syncState.value = syncState.value.copy(running = false, error = error.message, finishedAtMillis = System.currentTimeMillis())
+                }
             } finally {
-                syncState.value = syncState.value.copy(running = false)
+                if (attempt == mine) syncState.value = syncState.value.copy(running = false)
             }
         }
     }
 
-    /** Drops what was read from Drive; the account and its files stay. */
+    /**
+     * Stops the sync that is under way. What it already published stays; a scan
+     * that had not finished never replaces the list, so the library is the last
+     * complete one.
+     */
+    fun cancelSync() {
+        if (!syncState.value.running) return
+        cancelJob()
+        statusState.value = if (account.account.value.connected) CloudStatus.Idle else CloudStatus.NotConnected
+        syncState.value = syncState.value.copy(
+            running = false,
+            cancelled = true,
+            truncated = false,
+            error = null,
+            finishedAtMillis = System.currentTimeMillis(),
+        )
+    }
+
+    /**
+     * Drops what was read from Drive; the account, its tokens and its files stay.
+     * The account is still signed in, so the cloud stays open: the list is empty
+     * until the next sync, which a refresh starts again.
+     */
     fun clearCache() {
-        job?.cancel()
+        cancelJob()
         state.value = emptyList()
-        statusState.value = CloudStatus.NotConnected
+        syncState.value = CloudSync()
+        statusState.value = if (account.account.value.connected) CloudStatus.Idle else CloudStatus.NotConnected
         cacheFile.delete()
         covers.deleteExcept(emptySet())
     }
 
-    private suspend fun load() {
+    private fun cancelJob() {
+        attempt += 1
+        job?.cancel()
+        job = null
+    }
+
+    private suspend fun load(mine: Int) {
         val token = account.accessToken()
         val rootId = settings.gdriveRootFolderId.value.value.ifBlank { DRIVE_ROOT_ID }
         val scan = api.scanAudioFiles(token, rootId)
+        // The scan answered, so the cloud is reachable even if it then turns out to
+        // be too large to walk: a truncated scan must not keep hiding a cached list.
+        health.markConnected(CloudSource.GDrive)
+        if (attempt != mine) throw CancellationException("Cancelled")
         syncState.value = syncState.value.copy(foldersScanned = scan.foldersScanned, found = scan.songs.size)
         if (scan.truncated) {
             throw ScanTruncated("The scan stopped after ${scan.foldersScanned} folders; the library was left as it was")
@@ -149,7 +199,7 @@ class GDriveLibrary(
             }
         }
         if (pending.isEmpty()) {
-            publish(slots, scan)
+            publish(mine, slots, scan)
             return
         }
         val done = AtomicInteger()
@@ -167,12 +217,13 @@ class GDriveLibrary(
                 }
             }.awaitAll()
         }
-        publish(slots, scan)
+        publish(mine, slots, scan)
         flush(rootId, slots)
     }
 
     /** Publishes a finished scan: the list, its cache and the counts the page shows. */
-    private fun publish(slots: Array<CloudTrack?>, scan: GDriveScanResult) {
+    private fun publish(mine: Int, slots: Array<CloudTrack?>, scan: GDriveScanResult) {
+        if (attempt != mine) return
         val listed = slots.filterNotNull()
         state.value = listed
         covers.deleteExcept(listed.mapNotNullTo(HashSet()) { it.coverPath })
@@ -182,6 +233,7 @@ class GDriveLibrary(
             found = scan.songs.size,
             probed = listed.count { it.probed },
             truncated = false,
+            cancelled = false,
             error = null,
             finishedAtMillis = System.currentTimeMillis(),
         )
@@ -190,6 +242,9 @@ class GDriveLibrary(
     /** The whole song: its own tags first, and the `.lrc` beside it when the file carries no lyrics. */
     private suspend fun probe(token: String, song: GDriveSong): CloudTrack {
         val base = placeholder(song)
+        // A shortcut whose target Drive could not describe has no size; there is
+        // nothing to read a head of, and leaving it unprobed lets a later sync retry.
+        if (song.file.size <= 0) return base
         val tags = try {
             prober.probe(song.file.name, song.file.size) { start, end -> api.fetchRange(token, song.file.id, start, end) }
         } catch (cancelled: CancellationException) {
@@ -231,7 +286,7 @@ class GDriveLibrary(
 
     /** True when nothing about the song changed since it was read: size, time, checksum and its lyric file. */
     private fun CloudTrack.matches(song: GDriveSong) =
-        probed && size == song.file.size && lastModified == song.file.modifiedTime.orEmpty() &&
+        probed && size > 0 && size == song.file.size && lastModified == song.file.modifiedTime.orEmpty() &&
             md5Checksum == song.file.md5Checksum && lrcFileId == song.lrc?.id
 
     private fun flush(rootId: String, slots: Array<CloudTrack?>) {

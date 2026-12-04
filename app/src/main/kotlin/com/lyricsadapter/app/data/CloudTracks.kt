@@ -1,6 +1,7 @@
 package com.lyricsadapter.app.data
 
 import com.lyricsadapter.audiotags.AudioTags
+import com.lyricsadapter.gdrive.isDriveFileId
 import com.lyricsadapter.library.Track
 import com.lyricsadapter.lyrics.WordLyricsFormat
 import com.lyricsadapter.webdav.ManifestEntry
@@ -29,7 +30,9 @@ fun cloudPathOf(trackId: String): String? = trackId.takeIf { it.startsWith(WEBDA
 
 /** A Google Drive track's id is its file id behind its own prefix, so the two clouds never collide either. */
 fun gdriveTrackId(fileId: String) = GDRIVE_PREFIX + fileId
-fun gdriveFileIdOf(trackId: String): String? = trackId.takeIf { it.startsWith(GDRIVE_PREFIX) }?.removePrefix(GDRIVE_PREFIX)
+/** A Drive track's file id, only when it is a well-formed Drive id (URL-safe), so no other path can be built from it. */
+fun gdriveFileIdOf(trackId: String): String? =
+    trackId.takeIf { it.startsWith(GDRIVE_PREFIX) }?.removePrefix(GDRIVE_PREFIX)?.takeIf(::isDriveFileId)
 
 /**
  * A song in one of the cloud libraries. [path] is a WebDAV path or, for Drive, the

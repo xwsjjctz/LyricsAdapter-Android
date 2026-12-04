@@ -468,6 +468,14 @@ STRINGS = {
         "%1$d titres lus dans %2$d dossiers",
     ],
     "gdrive_sync_none": ["Never synced yet", "まだ同期していません", "아직 동기화하지 않았습니다", "Noch nie synchronisiert", "Pas encore synchronisé"],
+    "gdrive_sync_cancel": ["Cancel sync", "同期を中止", "동기화 취소", "Synchronisierung abbrechen", "Annuler la synchronisation"],
+    "gdrive_sync_cancelled": [
+        "Sync cancelled; the library was left as it was",
+        "同期を中止しました。ライブラリはそのままです",
+        "동기화를 취소했습니다. 보관함은 그대로입니다",
+        "Synchronisierung abgebrochen; die Mediathek blieb, wie sie war",
+        "Synchronisation annulée ; la bibliothèque reste inchangée",
+    ],
     "gdrive_sync_truncated": [
         "More folders than the limit; this sync stopped and the library was left as it was",
         "フォルダが上限を超えたため同期を中止し、ライブラリはそのままにしました",

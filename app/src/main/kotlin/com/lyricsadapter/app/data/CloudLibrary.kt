@@ -24,8 +24,12 @@ class CloudLibrary(
     driveConnected: Flow<Boolean>,
     private val scope: CoroutineScope,
 ) {
+    /** Whether the account is signed in, which is what a Drive refresh needs: its status may be Idle after a cache drop. */
+    private val driveAuthorized: StateFlow<Boolean> =
+        driveConnected.stateIn(scope, SharingStarted.Eagerly, false)
+
     private val connected: StateFlow<Boolean> =
-        combine(settings.webDavConfig, driveConnected) { config, drive -> config != null || drive }
+        combine(settings.webDavConfig, driveAuthorized) { config, drive -> config != null || drive }
             .stateIn(scope, SharingStarted.Eagerly, false)
 
     /** The songs of the clouds that can be reached, in the order the slot shows them. */
@@ -38,7 +42,7 @@ class CloudLibrary(
 
     /** The clouds this app can show now; the slot's filter offers only these. */
     val sources: StateFlow<List<CloudSource>> =
-        combine(settings.webDavConfig, driveConnected, health.sources) { config, drive, health ->
+        combine(settings.webDavConfig, driveAuthorized, health.sources) { config, drive, health ->
             listOfNotNull(
                 CloudSource.WebDav.takeIf { config != null && health.reachable(CloudSource.WebDav) },
                 CloudSource.GDrive.takeIf { drive && health.reachable(CloudSource.GDrive) },
@@ -69,10 +73,10 @@ class CloudLibrary(
         }
     }
 
-    /** Lists every reachable cloud again. */
+    /** Lists every reachable cloud again; a signed-in Drive is always asked, whatever its status says. */
     fun refresh() {
         if (settings.webDavConfig.value != null) webdav.refresh()
-        if (gdrive.status.value != CloudStatus.NotConnected) gdrive.refresh()
+        if (driveAuthorized.value) gdrive.refresh()
     }
 
     fun refresh(source: CloudSource) {

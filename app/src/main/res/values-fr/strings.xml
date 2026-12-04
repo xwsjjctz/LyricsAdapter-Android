@@ -171,6 +171,8 @@
     <string name="gdrive_syncing">Synchronisation…</string>
     <string name="gdrive_sync_done">%1$d titres lus dans %2$d dossiers</string>
     <string name="gdrive_sync_none">Pas encore synchronisé</string>
+    <string name="gdrive_sync_cancel">Annuler la synchronisation</string>
+    <string name="gdrive_sync_cancelled">Synchronisation annulée ; la bibliothèque reste inchangée</string>
     <string name="gdrive_sync_truncated">Trop de dossiers ; la synchronisation s’est arrêtée et la bibliothèque reste inchangée</string>
     <string name="gdrive_unreachable">Google Drive est injoignable pour le moment, ses titres sont masqués ; après trois jours sans connexion, le cache local est supprimé.</string>
     <string name="cloud_source_webdav">WebDAV</string>

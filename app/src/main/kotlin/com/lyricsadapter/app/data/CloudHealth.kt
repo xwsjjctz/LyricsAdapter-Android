@@ -29,7 +29,8 @@ class CloudHealth(private val file: File) {
         update(source, SourceHealth(SourceState.Connected, now, null))
     }
 
-    /** Marks a cloud unreachable the first time it fails; a later success clears it. */
+    /** Marks a cloud unreachable the first time it fails; a later success clears it, and the read and the write are one step. */
+    @Synchronized
     fun markUnreachable(source: CloudSource, now: Long = System.currentTimeMillis()) {
         val current = state.value[source]
         if (current?.state == SourceState.Unreachable) return

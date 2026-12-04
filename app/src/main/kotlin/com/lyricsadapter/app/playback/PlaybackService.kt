@@ -224,9 +224,11 @@ private class GDriveAuthorization(private val account: DriveAccount) : Intercept
 private class GDriveAuthenticator(private val account: DriveAccount) : Authenticator {
     override fun authenticate(route: Route?, response: Response): Request? {
         if (!response.request.isDriveFile() || response.priorResponse != null) return null
+        // The token the server refused: when a request that failed at the same time has
+        // already replaced it, that newer token is handed out instead of refreshing again.
+        val failed = response.request.header("Authorization")?.removePrefix("Bearer ")?.trim()?.takeIf(String::isNotEmpty)
         val token = try {
-            // Forced: the stored token looked valid but Google refused it (revoked, or the clock differs).
-            runBlocking { account.accessToken(forceRefresh = true) }
+            runBlocking { account.replaceAccessToken(failed) }
         } catch (error: Exception) {
             return null
         }
@@ -242,12 +244,9 @@ private class GDriveAuthenticator(private val account: DriveAccount) : Authentic
  */
 private class CloudLoadErrorPolicy : DefaultLoadErrorHandlingPolicy() {
     override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
-        val code = (loadErrorInfo.exception as? HttpDataSource.InvalidResponseCodeException)?.responseCode
-        if (code == null || code !in RETRYABLE) return C.TIME_UNSET
+        val code = (loadErrorInfo.exception as? HttpDataSource.InvalidResponseCodeException)?.responseCode ?: return C.TIME_UNSET
+        // Everything Google means with "later" and nothing a second try cannot fix; 401 and 404 fail at once.
+        if (code != 429 && code !in 500..599) return C.TIME_UNSET
         return minOf(5_000L * (1L shl loadErrorInfo.errorCount.coerceIn(0, 2)), 20_000L)
-    }
-
-    private companion object {
-        val RETRYABLE = setOf(429, 500, 502, 503)
     }
 }

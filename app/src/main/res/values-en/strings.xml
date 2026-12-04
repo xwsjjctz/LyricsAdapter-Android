@@ -166,6 +166,8 @@
     <string name="gdrive_syncing">Syncing…</string>
     <string name="gdrive_sync_done">Read %1$d songs across %2$d folders</string>
     <string name="gdrive_sync_none">Never synced yet</string>
+    <string name="gdrive_sync_cancel">Cancel sync</string>
+    <string name="gdrive_sync_cancelled">Sync cancelled; the library was left as it was</string>
     <string name="gdrive_sync_truncated">More folders than the limit; this sync stopped and the library was left as it was</string>
     <string name="gdrive_unreachable">Google Drive cannot be reached for now, so its songs are hidden; after three days offline its local cache is dropped.</string>
     <string name="cloud_source_webdav">WebDAV</string>

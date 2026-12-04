@@ -275,22 +275,49 @@ class DriveAccount(
     suspend fun accessToken(forceRefresh: Boolean = false): String = mutex.withLock {
         checkActiveLocked()
         val attempt = generation
-        val token = coroutineScope {
-            // Lazy, so the registration and the flag are decided together before any work starts.
-            val work = async(start = CoroutineStart.LAZY) { tokenLocked(attempt, forceRefresh) }
-            synchronized(tokenGuard) {
-                if (disconnectPending) throw CancellationException("Disconnected")
-                tokenInFlight = work
-            }
-            try {
-                work.start()
-                work.await()
-            } finally {
-                synchronized(tokenGuard) { if (tokenInFlight === work) tokenInFlight = null }
-            }
-        }
+        val token = tokenWork { tokenLocked(attempt, forceRefresh) }
         if (disconnectPending || generation != attempt) throw CancellationException("Disconnected")
         token
+    }
+
+    /**
+     * The token that replaces [failedToken], the one a server has just refused.
+     *
+     * The mutex makes this single-flight: when several requests fail with the
+     * same token, the first one here performs the refresh and stores the new
+     * token; the others find a token that no longer matches [failedToken] and is
+     * still good, and are handed that one without another token request. Only a
+     * token that is genuinely still the refused one is refreshed.
+     */
+    suspend fun replaceAccessToken(failedToken: String?): String = mutex.withLock {
+        checkActiveLocked()
+        val attempt = generation
+        val stored = store.readTokens() ?: throw CancellationException("Not signed in")
+        if (failedToken != null && stored.accessToken != failedToken && !stored.expiresWithin(now(), EXPIRY_MARGIN_MILLIS)) {
+            return@withLock stored.accessToken
+        }
+        val token = tokenWork { refreshLocked(attempt, stored).accessToken }
+        if (disconnectPending || generation != attempt) throw CancellationException("Disconnected")
+        token
+    }
+
+    /**
+     * Runs one token fetch as a cancellable child job that [disconnect] can find:
+     * the lazy start keeps "no disconnect pending" and "this work is registered"
+     * one step, so no fetch can begin behind a disconnect's back.
+     */
+    private suspend fun tokenWork(block: suspend () -> String): String = coroutineScope {
+        val work = async(start = CoroutineStart.LAZY) { block() }
+        synchronized(tokenGuard) {
+            if (disconnectPending) throw CancellationException("Disconnected")
+            tokenInFlight = work
+        }
+        try {
+            work.start()
+            work.await()
+        } finally {
+            synchronized(tokenGuard) { if (tokenInFlight === work) tokenInFlight = null }
+        }
     }
 
     /** Runs [block] as the gate's action; false when another one (or a disconnect's cleanup) is still busy. */

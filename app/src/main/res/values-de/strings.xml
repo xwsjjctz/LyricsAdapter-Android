@@ -166,6 +166,8 @@
     <string name="gdrive_syncing">Wird synchronisiert…</string>
     <string name="gdrive_sync_done">%1$d Titel in %2$d Ordnern gelesen</string>
     <string name="gdrive_sync_none">Noch nie synchronisiert</string>
+    <string name="gdrive_sync_cancel">Synchronisierung abbrechen</string>
+    <string name="gdrive_sync_cancelled">Synchronisierung abgebrochen; die Mediathek blieb, wie sie war</string>
     <string name="gdrive_sync_truncated">Mehr Ordner als erlaubt; die Synchronisierung brach ab und die Mediathek blieb, wie sie war</string>
     <string name="gdrive_unreachable">Google Drive ist derzeit nicht erreichbar, deshalb werden seine Titel ausgeblendet; nach drei Tagen ohne Verbindung wird der lokale Cache gelöscht.</string>
     <string name="cloud_source_webdav">WebDAV</string>

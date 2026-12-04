@@ -161,6 +161,8 @@
     <string name="gdrive_syncing">동기화 중…</string>
     <string name="gdrive_sync_done">%2$d개 폴더에서 %1$d곡을 읽었습니다</string>
     <string name="gdrive_sync_none">아직 동기화하지 않았습니다</string>
+    <string name="gdrive_sync_cancel">동기화 취소</string>
+    <string name="gdrive_sync_cancelled">동기화를 취소했습니다. 보관함은 그대로입니다</string>
     <string name="gdrive_sync_truncated">폴더가 한도를 넘어 동기화를 중단했고 보관함은 그대로 두었습니다</string>
     <string name="gdrive_unreachable">Google Drive에 연결할 수 없어 곡을 숨깁니다. 3일 동안 연결되지 않으면 로컬 캐시를 지웁니다.</string>
     <string name="cloud_source_webdav">WebDAV</string>
