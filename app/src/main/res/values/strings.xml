@@ -13,7 +13,7 @@
         <item quantity="other">%1$d 首歌曲 · %2$s</item>
     </plurals>
     <string name="empty_local">把手机里的 MP3、FLAC 导入进来</string>
-    <string name="empty_cloud">连接 WebDAV 或 Google Drive 后，云端曲库会显示在这里</string>
+    <string name="empty_cloud">连接 123Pan 或 Google Drive 后，云端曲库会显示在这里</string>
     <string name="empty_online">在搜索里播放或添加的在线歌曲会出现在这里</string>
     <string name="empty_playlist">登录音乐源后，点上方标题，从下拉菜单里打开歌单</string>
     <string name="open_settings">打开设置</string>
@@ -128,39 +128,28 @@
     <string name="settings_language">语言</string>
     <string name="settings_appearance">外观</string>
     <string name="settings_folders">本地文件夹</string>
-    <string name="settings_folders_footer">文件夹里新增的歌曲会在打开应用时自动导入。移除文件夹会把其中的歌曲移出曲库，音频文件会保留。</string>
     <string name="settings_folders_empty">还没有导入文件夹</string>
     <string name="folder_remove_title">移除这个文件夹？</string>
     <string name="appearance_system">跟随系统</string>
     <string name="focus_background">背景</string>
     <string name="focus_flowing_background">动态流光背景</string>
-    <string name="focus_flowing_background_description">使用 Apple Music 风格的流动渐变背景，并随音乐鼓点律动；关闭则使用原有的模糊封面背景。</string>
-    <string name="focus_flowing_background_unsupported">动态流光背景需要 Android 13 或更高版本。</string>
     <string name="focus_background_blur">背景模糊</string>
     <string name="focus_lyrics">滚动歌词</string>
     <string name="focus_font_size">字号</string>
     <string name="focus_line_spacing">行间距</string>
     <string name="focus_inactive_blur">非当前行模糊</string>
-    <string name="focus_lyrics_footer">与桌面版同名的设置，取值范围也相同。</string>
     <string name="webdav_url">服务器地址</string>
     <string name="webdav_username">账号</string>
     <string name="webdav_password">应用密码</string>
     <string name="webdav_test_and_save">测试并保存</string>
     <string name="webdav_testing">测试中…</string>
     <string name="webdav_connected_saved">连接成功，已保存</string>
-    <string name="webdav_fill_all">请填写所有 WebDAV 配置项</string>
+    <string name="webdav_fill_all">请填写所有配置项</string>
     <string name="webdav_invalid_url">服务器地址无效，请以 http:// 或 https:// 开头</string>
-    <string name="webdav_footer">云端曲库与桌面版共用同一个 WebDAV 目录和 meta.json。部分网盘需要先在网页端生成应用密码。</string>
     <string name="webdav_disconnect">断开连接</string>
 
     <!-- Google Drive (M0 OAuth gate) -->
     <string name="gdrive_title">Google Drive</string>
-    <string name="gdrive_footer">与桌面版共用同一个 Google OAuth Desktop 客户端：填入桌面版使用的 Client ID 与 Client Secret，授权在系统浏览器里完成，回调经本机 127.0.0.1 上本应用打开的端口回来。</string>
-    <string name="gdrive_steps_title">在 Google Cloud 里配置（4 步）</string>
-    <string name="gdrive_step_1">在 Google Cloud Console 新建项目，启用 Google Drive API。</string>
-    <string name="gdrive_step_2">OAuth 同意屏幕：User Type 选 External；测试阶段把要用的账号加成 Test user。</string>
-    <string name="gdrive_step_3">创建凭据 › OAuth 客户端 ID，应用类型选「桌面应用」，复制 Client ID（有 Secret 一并复制）。</string>
-    <string name="gdrive_step_4">把同意屏幕的发布状态切到 Production；否则 refresh token 7 天后失效（受限 scope 需通过验证或保持测试用户）。</string>
     <string name="gdrive_root_title">音乐目录</string>
     <string name="gdrive_root_my_drive">我的云端硬盘</string>
     <string name="gdrive_root_current">当前目录</string>
@@ -180,15 +169,17 @@
     <string name="gdrive_sync_cancel">取消同步</string>
     <string name="gdrive_sync_cancelled">已取消同步，曲库保持原样</string>
     <string name="gdrive_sync_truncated">目录超过上限，本次同步未完成，曲库保持原样</string>
-    <string name="gdrive_unreachable">Google Drive 暂时连不上，曲库先隐藏；连续 3 天连不上会清掉本地缓存。</string>
-    <string name="cloud_source_webdav">WebDAV</string>
+    <string name="gdrive_unreachable">Google Drive 暂时连不上</string>
+    <!-- The WebDAV slot's user-facing name; its ids, keys and storage paths stay "webdav". -->
+    <string name="cloud_source_webdav">123Pan</string>
+    <string name="cloud_source_ready">已配置</string>
     <string name="cloud_filter_all">全部云端</string>
     <string name="cloud_filter_label">云端来源</string>
     <string name="gdrive_client_id">Client ID</string>
     <string name="gdrive_client_secret">Client Secret</string>
     <string name="gdrive_client_secret_saved">已保存</string>
     <string name="gdrive_client_secret_keep">留空保留已存的值</string>
-    <string name="gdrive_client_secret_optional">可选，留空则以不带 client_secret 的方式授权</string>
+    <string name="gdrive_client_secret_optional">可选</string>
     <string name="gdrive_client_secret_clear">清除已存的 Client Secret</string>
     <string name="gdrive_sign_in">授权登录</string>
     <string name="gdrive_sign_in_pending">等待浏览器授权…</string>
@@ -225,7 +216,6 @@
     <string name="update_error_mismatch">安装包与当前应用不匹配</string>
     <string name="command_open_settings">打开设置</string>
     <string name="settings_plugins">插件</string>
-    <string name="plugins_description">下载官方插件或安装本地插件。启用音乐源后可以搜索和播放在线音乐，启用翻译插件后可以在专注模式查看对照译文。</string>
     <string name="plugins_installed">已安装</string>
     <string name="plugins_official">官方插件</string>
     <string name="plugins_catalog_loading">正在读取官方插件目录…</string>
@@ -277,11 +267,8 @@
     <string name="qr_refresh">刷新二维码</string>
     <string name="qr_save_to_gallery">保存二维码到相册</string>
     <string name="qr_saved_to_gallery">已保存到相册</string>
-    <string name="qr_same_phone_hint">在这台手机上登录：先把二维码保存到相册，再打开%1$s的扫一扫，从相册选择这张图片。</string>
     <string name="source_qq_app">QQ 音乐</string>
     <string name="source_netease_app">网易云音乐</string>
-    <string name="qr_login_footer">扫码成功后会自动保存 Cookie；也可以在下方直接粘贴。</string>
-    <string name="cookie_login_footer">该音乐源不支持扫码登录，请在下方粘贴 Cookie 后保存。</string>
     <string name="cookie_paste">粘贴 Cookie…</string>
     <string name="cookie_validate_save">验证并保存</string>
     <string name="cookie_saved">已保存</string>

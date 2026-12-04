@@ -24,6 +24,8 @@ data class AppColors(
     val accent: Color,
     val onAccent: Color,
     val danger: Color,
+    /** What is set up and working, such as a cloud that answers: the soft green of a tick. */
+    val success: Color,
     /** Dims the page behind a sheet. */
     val scrim: Color,
 )
@@ -39,6 +41,7 @@ private val Light = AppColors(
     accent = Color(0xFF007AFF),
     onAccent = Color.White,
     danger = Color(0xFFFF3B30),
+    success = Color(0xFF34C759),
     scrim = Color(0x33000000),
 )
 
@@ -53,6 +56,7 @@ private val Dark = AppColors(
     accent = Color(0xFF0A84FF),
     onAccent = Color.White,
     danger = Color(0xFFFF453A),
+    success = Color(0xFF30D158),
     scrim = Color(0x66000000),
 )
 

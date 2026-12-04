@@ -450,18 +450,18 @@ private fun LibraryHeader(
 }
 
 /** The slot name a cloud is shown as, and the icon beside it. */
-private fun CloudSource.titleRes(): Int = when (this) {
+internal fun CloudSource.titleRes(): Int = when (this) {
     CloudSource.WebDav -> R.string.cloud_source_webdav
     CloudSource.GDrive -> R.string.gdrive_title
 }
 
-private fun CloudSource.iconRes(): Int = when (this) {
+internal fun CloudSource.iconRes(): Int = when (this) {
     CloudSource.WebDav -> R.drawable.ui_cloud
     CloudSource.GDrive -> R.drawable.ui_cloud
 }
 
 /** Just under this element, in window coordinates: where its menu opens. */
-private fun LayoutCoordinates.below(): IntOffset {
+internal fun LayoutCoordinates.below(): IntOffset {
     val position = positionInWindow()
     return IntOffset(position.x.roundToInt(), position.y.roundToInt() + size.height)
 }

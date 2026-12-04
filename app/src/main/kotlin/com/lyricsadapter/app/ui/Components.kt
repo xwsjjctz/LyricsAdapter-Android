@@ -70,6 +70,20 @@ fun Icon(icon: Int, tint: Color, modifier: Modifier = Modifier, size: Dp = 24.dp
     Image(painterResource(icon), contentDescription = null, colorFilter = ColorFilter.tint(tint), modifier = modifier.size(size))
 }
 
+/**
+ * The soft green tick that marks something as set up and working, such as a cloud that
+ * answers. [description] is what a screen reader says for it.
+ */
+@Composable
+fun ConfiguredCheck(description: String, modifier: Modifier = Modifier) {
+    Icon(
+        R.drawable.ui_check_circle,
+        LocalAppColors.current.success,
+        modifier = modifier.semantics { contentDescription = description },
+        size = 20.dp,
+    )
+}
+
 /** An icon control: named for accessibility, no tooltip. */
 @Composable
 fun IconButton(icon: Int, label: String, tint: Color, size: Dp = 24.dp, onClick: () -> Unit) {
@@ -205,6 +219,8 @@ sealed interface MenuEntry {
         val checked: Boolean = false,
         /** Leaves the menu open, for toggles picked one after another. */
         val keepOpen: Boolean = false,
+        /** When set, a green tick with this description marks the item as set up and ready. */
+        val readyLabel: String? = null,
         val onClick: () -> Unit,
     ) : MenuEntry
 
@@ -282,6 +298,7 @@ private fun PopupMenu(anchor: IntOffset, entries: List<MenuEntry>, onDismiss: ()
                                 }
                             }
                             BasicText(entry.label, style = TextStyle(color = tint, fontSize = 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            entry.readyLabel?.let { ConfiguredCheck(it, Modifier.padding(start = 8.dp)) }
                             if (entry.detail != null) {
                                 Spacer(Modifier.width(8.dp))
                                 BasicText(entry.detail, style = TextStyle(color = colors.secondaryText, fontSize = 15.sp))

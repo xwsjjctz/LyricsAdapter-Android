@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.Backdrop
 import com.lyricsadapter.app.R
+import com.lyricsadapter.app.ui.ConfiguredCheck
 import com.lyricsadapter.app.ui.Icon
 import com.lyricsadapter.app.ui.LocalAppColors
 import com.lyricsadapter.app.ui.MenuEntry
@@ -318,6 +319,7 @@ internal fun BoxScope.GlassMenuHost(state: GlassMenuState, backdrop: Backdrop) {
                                     }
                                 }
                                 BasicText(entry.label, style = TextStyle(color = tint, fontSize = 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                entry.readyLabel?.let { ConfiguredCheck(it, Modifier.padding(start = 8.dp)) }
                                 if (entry.detail != null) {
                                     Spacer(Modifier.width(16.dp))
                                     BasicText(entry.detail, style = TextStyle(color = colors.secondaryText, fontSize = 15.sp))

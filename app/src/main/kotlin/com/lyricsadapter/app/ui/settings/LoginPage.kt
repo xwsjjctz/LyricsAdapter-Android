@@ -116,11 +116,6 @@ internal fun LoginPage(container: AppContainer, id: String, onDone: () -> Unit) 
                 PillButton(stringResource(if (saved) R.string.qr_saved_to_gallery else R.string.qr_save_to_gallery), enabled = !saved, onClick = {
                     scope.launch { saved = withContext(Dispatchers.IO) { saveToGallery(context, current.image) } }
                 })
-                Spacer(Modifier.height(12.dp))
-                BasicText(
-                    stringResource(R.string.qr_same_phone_hint, stringResource(if (id == "qq") R.string.source_qq_app else R.string.source_netease_app)),
-                    style = TextStyle(color = colors.secondaryText, fontSize = 13.sp, lineHeight = 19.sp, textAlign = TextAlign.Center),
-                )
             }
             QrState.Expired, is QrState.Failed -> TextAction(stringResource(R.string.qr_refresh), onClick = { attempt++ })
             else -> Unit

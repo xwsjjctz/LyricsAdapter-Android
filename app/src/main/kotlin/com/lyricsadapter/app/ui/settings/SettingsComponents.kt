@@ -73,7 +73,7 @@ fun SettingsGroup(title: String? = null, footer: String? = null, content: @Compo
     }
 }
 
-/** A row that opens a page or runs an action; [detail] shows the current value. */
+/** A row that opens a page or runs an action; [detail] shows the current value, [trailing] a mark. */
 @Composable
 fun SettingsRow(
     title: String,
@@ -81,6 +81,7 @@ fun SettingsRow(
     detail: String? = null,
     chevron: Boolean = true,
     danger: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null,
 ) {
     val colors = LocalAppColors.current
@@ -105,6 +106,7 @@ fun SettingsRow(
         if (detail != null) {
             BasicText(detail, style = TextStyle(color = colors.secondaryText, fontSize = 15.sp), maxLines = 1)
         }
+        trailing?.invoke()
         if (chevron && onClick != null) {
             Spacer(Modifier.width(4.dp))
             Icon(R.drawable.ui_chevron_right, colors.secondaryText, size = 20.dp)

@@ -29,6 +29,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -36,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -47,10 +50,18 @@ import com.lyricsadapter.app.data.AppLanguage
 import com.lyricsadapter.app.ui.focus.flowingBackgroundSupported
 import com.lyricsadapter.app.data.AppSettings
 import com.lyricsadapter.app.data.ColorMode
+import com.lyricsadapter.app.data.CloudSource
+import com.lyricsadapter.app.data.SourceHealth
+import com.lyricsadapter.app.data.SourceState
+import com.lyricsadapter.app.ui.ConfiguredCheck
+import com.lyricsadapter.app.ui.ContextMenu
 import com.lyricsadapter.app.ui.IconButton
 import com.lyricsadapter.app.ui.LabeledField
 import com.lyricsadapter.app.ui.LocalAppColors
+import com.lyricsadapter.app.ui.MenuEntry
 import com.lyricsadapter.app.ui.PillButton
+import com.lyricsadapter.app.ui.below
+import com.lyricsadapter.app.ui.titleRes
 import com.lyricsadapter.webdav.WebDavClient
 import com.lyricsadapter.webdav.WebDavConfig
 import com.lyricsadapter.webdav.WebDavException
@@ -147,6 +158,7 @@ fun SettingsScreen(container: AppContainer, initialPage: SettingsPage, onClose: 
 @Composable
 private fun RootPage(container: AppContainer, onOpen: (SettingsPage) -> Unit) {
     val webDav by container.settings.webDavConfig.collectAsStateWithLifecycle()
+    val drive by container.drive.account.collectAsStateWithLifecycle()
     val plugins by container.plugins.plugins.collectAsStateWithLifecycle()
     SettingsGroup {
         SettingsRow(stringResource(R.string.settings_general), R.drawable.ui_settings, onClick = { onOpen(SettingsPage.General) })
@@ -156,7 +168,7 @@ private fun RootPage(container: AppContainer, onOpen: (SettingsPage) -> Unit) {
         SettingsRow(
             stringResource(R.string.settings_cloud),
             R.drawable.ui_cloud,
-            detail = stringResource(if (webDav != null) R.string.cloud_connected else R.string.cloud_not_connected),
+            detail = stringResource(if (webDav != null || drive.connected) R.string.cloud_connected else R.string.cloud_not_connected),
             onClick = { onOpen(SettingsPage.Cloud) },
         )
         RowDivider(indent = true)
@@ -197,7 +209,7 @@ private fun FoldersGroup(container: AppContainer) {
     val folders by container.settings.libraryFolders.value.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var removing by remember { mutableStateOf<String?>(null) }
-    SettingsGroup(title = stringResource(R.string.settings_folders), footer = stringResource(R.string.settings_folders_footer)) {
+    SettingsGroup(title = stringResource(R.string.settings_folders)) {
         if (folders.isEmpty()) SettingsRow(stringResource(R.string.settings_folders_empty))
         folders.forEachIndexed { index, folder ->
             if (index > 0) RowDivider(indent = true)
@@ -245,17 +257,14 @@ private fun FocusPage(settings: AppSettings) {
     val spacing by settings.focusLineSpacing.value.collectAsStateWithLifecycle()
     val inactiveBlur by settings.focusInactiveBlur.value.collectAsStateWithLifecycle()
     val flowing by settings.focusFlowingBackground.value.collectAsStateWithLifecycle()
-    SettingsGroup(
-        title = stringResource(R.string.focus_background),
-        footer = stringResource(if (flowingBackgroundSupported) R.string.focus_flowing_background_description else R.string.focus_flowing_background_unsupported),
-    ) {
+    SettingsGroup(title = stringResource(R.string.focus_background)) {
         if (flowingBackgroundSupported) {
             SwitchRow(stringResource(R.string.focus_flowing_background), flowing, settings.focusFlowingBackground::set)
             RowDivider()
         }
         SliderRow(stringResource(R.string.focus_background_blur), blur, settings.focusBackgroundBlur.range, "px", settings.focusBackgroundBlur::set)
     }
-    SettingsGroup(title = stringResource(R.string.focus_lyrics), footer = stringResource(R.string.focus_lyrics_footer)) {
+    SettingsGroup(title = stringResource(R.string.focus_lyrics)) {
         SliderRow(stringResource(R.string.focus_font_size), fontSize, settings.focusFontSize.range, "", settings.focusFontSize::set)
         RowDivider()
         SliderRow(stringResource(R.string.focus_line_spacing), spacing, settings.focusLineSpacing.range, "", settings.focusLineSpacing::set)
@@ -264,24 +273,92 @@ private fun FocusPage(settings: AppSettings) {
     }
 }
 
-/** Desktop's WebDAV section: test the connection, and save only once it works; the Google Drive gate under it, as M0 validates it. */
+/** The clouds the settings page can set up, in the order the slot lists them. */
+private val CLOUD_SOURCES = listOf(CloudSource.WebDav, CloudSource.GDrive)
+
+/** A cloud is reachable unless its last attempt failed, exactly as the slot counts it. */
+private fun Map<CloudSource, SourceHealth>.reachable(source: CloudSource): Boolean =
+    this[source]?.state != SourceState.Unreachable
+
+/**
+ * The cloud slot's settings: a picker naming the cloud being set up — with a green tick
+ * beside every cloud that is set up and answering — and under it only that cloud's panel.
+ * 123Pan is the name the WebDAV slot goes by here; what it saves stays a WebDAV library.
+ */
 @Composable
 private fun CloudPage(container: AppContainer) {
     val settings = container.settings
     val saved by settings.webDavConfig.collectAsStateWithLifecycle()
+    val account by container.drive.account.collectAsStateWithLifecycle()
+    val health by container.cloudHealth.sources.collectAsStateWithLifecycle()
+    // One cloud set up opens with that one; otherwise 123Pan, the cloud the slot lists first.
+    var source by rememberSaveable { mutableStateOf(if (saved == null && account.connected) CloudSource.GDrive else CloudSource.WebDav) }
+    val ready: (CloudSource) -> Boolean = { cloud ->
+        when (cloud) {
+            CloudSource.WebDav -> saved != null && health.reachable(cloud)
+            // My Drive is the music folder until another is picked, so an authorised account is a working source.
+            CloudSource.GDrive -> account.connected && health.reachable(cloud)
+        }
+    }
+    CloudSourcePicker(source, ready, onSelect = { source = it })
+    when (source) {
+        CloudSource.WebDav -> WebDavPanel(container, saved)
+        CloudSource.GDrive -> GoogleDriveGroup(container)
+    }
+}
+
+/** The cloud being set up, chosen from the ones the app knows; a green tick marks those that work. */
+@Composable
+private fun CloudSourcePicker(selected: CloudSource, ready: (CloudSource) -> Boolean, onSelect: (CloudSource) -> Unit) {
+    var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var anchor by remember { mutableStateOf<IntOffset?>(null) }
+    val readyLabel = stringResource(R.string.cloud_source_ready)
+    SettingsGroup(title = stringResource(R.string.cloud_filter_label)) {
+        Box(Modifier.onGloballyPositioned { coordinates = it }) {
+            SettingsRow(
+                title = stringResource(selected.titleRes()),
+                icon = R.drawable.ui_cloud,
+                trailing = if (ready(selected)) ({ ConfiguredCheck(readyLabel) }) else null,
+                onClick = { anchor = coordinates?.below() },
+            )
+        }
+    }
+    anchor?.let { at ->
+        ContextMenu(
+            anchor = at,
+            entries = CLOUD_SOURCES.map { cloud ->
+                MenuEntry.Item(
+                    label = stringResource(cloud.titleRes()),
+                    readyLabel = readyLabel.takeIf { ready(cloud) },
+                    onClick = { onSelect(cloud) },
+                )
+            },
+            onDismiss = { anchor = null },
+        )
+    }
+}
+
+/**
+ * 123Pan's panel, desktop's WebDAV section: test the connection and save only once it
+ * works. The password stays in memory while the page is open; the saved one is in the
+ * encrypted store.
+ */
+@Composable
+private fun WebDavPanel(container: AppContainer, saved: WebDavConfig?) {
+    val settings = container.settings
     val scope = rememberCoroutineScope()
     var url by rememberSaveable { mutableStateOf(saved?.serverUrl.orEmpty()) }
     var username by rememberSaveable { mutableStateOf(saved?.username.orEmpty()) }
-    var password by rememberSaveable { mutableStateOf(saved?.password.orEmpty()) }
-    var testing by rememberSaveable { mutableStateOf(false) }
-    var status by rememberSaveable { mutableStateOf<Pair<String, Boolean>?>(null) }
+    var password by remember { mutableStateOf(saved?.password.orEmpty()) }
+    var testing by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     val texts = CloudTexts(
         fillAll = stringResource(R.string.webdav_fill_all),
         connected = stringResource(R.string.webdav_connected_saved),
         invalidUrl = stringResource(R.string.webdav_invalid_url),
     )
 
-    SettingsGroup(title = stringResource(R.string.cloud_source_webdav), footer = stringResource(R.string.webdav_footer)) {
+    SettingsGroup {
         Column(Modifier.padding(16.dp)) {
             LabeledField(stringResource(R.string.webdav_url), url, { url = it.trim() }, placeholder = "https://webdav.123pan.cn/webdav", keyboardType = KeyboardType.Uri)
             Spacer(Modifier.height(12.dp))
@@ -327,7 +404,6 @@ private fun CloudPage(container: AppContainer) {
             })
         }
     }
-    GoogleDriveGroup(container)
 }
 
 private class CloudTexts(val fillAll: String, val connected: String, val invalidUrl: String)

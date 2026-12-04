@@ -24,6 +24,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lyricsadapter.app.AppContainer
 import com.lyricsadapter.app.R
+import com.lyricsadapter.app.data.CloudSource
+import com.lyricsadapter.app.data.SourceState
 import com.lyricsadapter.app.ui.LabeledField
 import com.lyricsadapter.app.ui.LocalAppColors
 import com.lyricsadapter.app.ui.PillButton
@@ -41,11 +43,10 @@ import java.util.Locale
 private data class FolderRef(val id: String, val name: String)
 
 /**
- * The Google Drive settings: desktop's OAuth client as the user enters it (with
- * the four steps that make one), the authorisation, the music folder the library
- * starts from — browsed here rather than typed — and a manual sync with its
- * progress. It shows the account, the token's lifetime and what a sync found;
- * never a secret, a code or a token.
+ * The Google Drive panel: desktop's OAuth client as the user enters it, the authorisation,
+ * the music folder the library starts from — browsed here rather than typed — and a manual
+ * sync with its progress. It shows the account, the token's lifetime and what a sync found;
+ * never a secret, a code or a token. The cloud picker above names the cloud being set up.
  */
 @Composable
 fun GoogleDriveGroup(container: AppContainer) {
@@ -54,8 +55,7 @@ fun GoogleDriveGroup(container: AppContainer) {
     val action by drive.action.collectAsStateWithLifecycle()
     val outcome by drive.outcome.collectAsStateWithLifecycle()
     val sync by container.gdriveCloud.sync.collectAsStateWithLifecycle()
-    val sources by container.cloud.sources.collectAsStateWithLifecycle()
-    val rootId by container.settings.gdriveRootFolderId.value.collectAsStateWithLifecycle()
+    val health by container.cloudHealth.sources.collectAsStateWithLifecycle()
     val rootName by container.settings.gdriveRootFolderName.value.collectAsStateWithLifecycle()
 
     // The client id is not sensitive and may be restored; the secret is a password and must not
@@ -95,7 +95,7 @@ fun GoogleDriveGroup(container: AppContainer) {
         listingLoading = false
     }
 
-    SettingsGroup(title = stringResource(R.string.gdrive_title), footer = stringResource(R.string.gdrive_footer)) {
+    SettingsGroup {
         Column(Modifier.padding(16.dp)) {
             LabeledField(
                 label = stringResource(R.string.gdrive_client_id),
@@ -116,7 +116,6 @@ fun GoogleDriveGroup(container: AppContainer) {
             )
         }
     }
-    GuideGroup()
     Box(Modifier.fillMaxWidth().padding(14.dp), contentAlignment = Alignment.Center) {
         PillButton(
             stringResource(if (action == DriveAction.SignIn) R.string.gdrive_sign_in_pending else R.string.gdrive_sign_in),
@@ -199,7 +198,9 @@ fun GoogleDriveGroup(container: AppContainer) {
                 SettingsRow(stringResource(R.string.gdrive_sync_cancel), danger = true, chevron = false, onClick = container.gdriveCloud::cancelSync)
             }
         }
-        if (sources.isEmpty()) TextNote(stringResource(R.string.gdrive_unreachable))
+        if (health[CloudSource.GDrive]?.state == SourceState.Unreachable) {
+            StatusText(stringResource(R.string.gdrive_unreachable), error = true)
+        }
     }
 
     SettingsGroup {
@@ -211,32 +212,6 @@ fun GoogleDriveGroup(container: AppContainer) {
             SettingsRow(stringResource(R.string.gdrive_disconnect), danger = true, chevron = false, onClick = if (idle) ({ drive.disconnect() }) else null)
         }
     }
-}
-
-/** The four steps that make a Desktop OAuth client, as a numbered note. */
-@Composable
-private fun GuideGroup() {
-    SettingsGroup(title = stringResource(R.string.gdrive_steps_title)) {
-        Column(Modifier.padding(16.dp)) {
-            listOf(R.string.gdrive_step_1, R.string.gdrive_step_2, R.string.gdrive_step_3, R.string.gdrive_step_4)
-                .forEachIndexed { index, step ->
-                    if (index > 0) Spacer(Modifier.height(8.dp))
-                    BasicText(
-                        "${index + 1}. ${stringResource(step)}",
-                        style = TextStyle(color = LocalAppColors.current.secondaryText, fontSize = 13.sp, lineHeight = 19.sp),
-                    )
-                }
-        }
-    }
-}
-
-@Composable
-private fun TextNote(text: String) {
-    BasicText(
-        text,
-        style = TextStyle(color = LocalAppColors.current.secondaryText, fontSize = 13.sp, lineHeight = 19.sp),
-        modifier = Modifier.padding(horizontal = 32.dp, vertical = 6.dp),
-    )
 }
 
 /** What a sync found, in words; a truncated scan says so rather than pretending the list is complete. */

@@ -87,11 +87,6 @@ internal fun PluginsPage(container: AppContainer, onOpenPlugin: (String) -> Unit
         }
     }
 
-    BasicText(
-        stringResource(R.string.plugins_description),
-        style = TextStyle(color = LocalAppColors.current.secondaryText, fontSize = 14.sp, lineHeight = 20.sp),
-        modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
-    )
     if (installed.isNotEmpty()) {
         SettingsGroup(title = stringResource(R.string.plugins_installed)) {
             installed.forEachIndexed { index, plugin ->
@@ -181,7 +176,7 @@ internal fun PluginDetailPage(container: AppContainer, id: String, onLogin: () -
     }
     if (plugin.manifest.platform != null) PlatformPluginSettings(container, plugin)
     if (plugin.enabled && (plugin.manifest.platform == null || plugin.manifest.platform.musicSource != null)) {
-        SettingsGroup(title = stringResource(R.string.plugin_account), footer = stringResource(if (id in QR_LOGIN_SOURCES) R.string.qr_login_footer else R.string.cookie_login_footer)) {
+        SettingsGroup(title = stringResource(R.string.plugin_account)) {
             if (id in QR_LOGIN_SOURCES) {
                 SettingsRow(stringResource(if (plugin.signedIn) R.string.qr_relogin else R.string.qr_login), onClick = onLogin)
                 RowDivider()
