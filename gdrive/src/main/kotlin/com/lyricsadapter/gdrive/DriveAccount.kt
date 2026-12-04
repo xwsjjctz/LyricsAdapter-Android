@@ -2,6 +2,7 @@ package com.lyricsadapter.gdrive
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -123,9 +124,16 @@ class DriveAccount(
     @Volatile
     private var pending: LoopbackServer? = null
 
-    /** The refresh an [accessToken] call is waiting for, which [disconnect] cancels. */
+    /** The refresh an [accessToken] call is waiting for, which [disconnect] cancels. Guarded by [tokenGuard]. */
     @Volatile
     private var tokenInFlight: Job? = null
+
+    /**
+     * Makes "no disconnect pending, and this refresh is registered" one step: a
+     * disconnect either sees the work (and cancels it) or wins the flag first (and
+     * the registration is refused), so no refresh can start behind its back.
+     */
+    private val tokenGuard = Any()
 
     private var runningJob: Job? = null
 
@@ -228,9 +236,11 @@ class DriveAccount(
      */
     fun disconnect() {
         generation += 1
-        disconnectPending = true
-        tokenInFlight?.cancel()
-        tokenInFlight = null
+        synchronized(tokenGuard) {
+            disconnectPending = true
+            tokenInFlight?.cancel()
+            tokenInFlight = null
+        }
         actionMark += 1
         runningJob?.cancel()
         runningJob = null
@@ -265,12 +275,17 @@ class DriveAccount(
         checkActiveLocked()
         val attempt = generation
         val token = coroutineScope {
-            val work = async { tokenLocked(attempt) }
-            tokenInFlight = work
+            // Lazy, so the registration and the flag are decided together before any work starts.
+            val work = async(start = CoroutineStart.LAZY) { tokenLocked(attempt) }
+            synchronized(tokenGuard) {
+                if (disconnectPending) throw CancellationException("Disconnected")
+                tokenInFlight = work
+            }
             try {
+                work.start()
                 work.await()
             } finally {
-                if (tokenInFlight === work) tokenInFlight = null
+                synchronized(tokenGuard) { if (tokenInFlight === work) tokenInFlight = null }
             }
         }
         if (disconnectPending || generation != attempt) throw CancellationException("Disconnected")
@@ -344,11 +359,11 @@ class DriveAccount(
 
     /**
      * Persists what a flow fetched, in the same critical section it was fetched
-     * for: the generation is re-checked here, so a flow started before a
-     * disconnect cannot keep what it found.
+     * for: the generation is re-checked here, and so is a disconnect that has just
+     * been asked for, so a flow started before it cannot keep what it found.
      */
     private fun storeLocked(attempt: Int, tokens: DriveTokens) {
-        if (generation != attempt) throw CancellationException("Disconnected")
+        if (disconnectPending || generation != attempt) throw CancellationException("Disconnected")
         store.writeTokens(tokens)
         state.value = readState()
     }
