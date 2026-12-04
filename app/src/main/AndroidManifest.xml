@@ -35,9 +35,9 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
             <!--
-              Where the Google Drive loopback redirect sends the browser (LoopbackServer.RETURN_URL):
-              this brings the app forward once the callback has been answered. It carries nothing
-              that matters — the code and the tokens never leave the app.
+              Where the Google Drive callback page returns to (LoopbackServer.RETURN_URL): this brings the
+              app forward once the callback has been answered. It carries nothing that matters — the code
+              and the tokens never leave the app.
             -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

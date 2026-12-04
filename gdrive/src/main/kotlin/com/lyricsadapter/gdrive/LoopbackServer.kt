@@ -35,11 +35,13 @@ sealed interface LoopbackCallback {
  * collide. The socket listens on the loopback interface only, so nothing on the
  * network can reach it.
  *
- * The callback carries the code; the server answers with a redirect to
- * [RETURN_URL] so the app comes forward, and with a page that links there for a
- * browser that will not follow a custom scheme. Nothing is ever put in the
- * custom URI itself: the code stays in the app and never enters the browser's
- * address bar.
+ * The callback carries the code. The server answers with a plain 200 page: it
+ * shows that the app received the authorisation and tries to open [RETURN_URL]
+ * on its own, with a button that does the same for a browser that blocks a
+ * navigation to a custom scheme (many ROM browsers do). A 200 rather than a 302
+ * is what keeps that page on screen when the jump is blocked. Nothing is ever
+ * put in the custom URI itself: the code stays in the app and never enters the
+ * browser's address bar.
  *
  * A request whose `state` does not match the pending attempt — a stale tab, a
  * forged request, another app's guess — is answered 400 and ignored, leaving the
@@ -116,7 +118,7 @@ class LoopbackServer private constructor(private val socket: ServerSocket, val r
             respond(
                 connection,
                 200,
-                page("Authorization refused", "授权没有完成：$error", "The authorisation did not complete: $error"),
+                page("Authorization refused", "授权没有完成：$error。", "The authorisation did not complete: $error.", jump = true),
             )
             return LoopbackCallback.Denied(error)
         }
@@ -125,7 +127,11 @@ class LoopbackServer private constructor(private val socket: ServerSocket, val r
             respond(connection, 400, page("Missing code", "回调里没有授权码。", "The callback carried no authorisation code."))
             return null
         }
-        respond(connection, 302, page("Authorization received", "已收到授权，正在回到 LyricsAdapter。", "Authorisation received. Returning to LyricsAdapter."), location = RETURN_URL)
+        respond(
+            connection,
+            200,
+            page("Authorization received", "已收到授权，正在回到 LyricsAdapter。", "Authorisation received. Returning to LyricsAdapter.", jump = true),
+        )
         return LoopbackCallback.Authorized(code)
     }
 
@@ -141,7 +147,7 @@ class LoopbackServer private constructor(private val socket: ServerSocket, val r
         }
     }
 
-    private fun respond(connection: Socket, status: Int, body: String, location: String? = null) {
+    private fun respond(connection: Socket, status: Int, body: String) {
         val bytes = body.toByteArray(Charsets.UTF_8)
         val head = buildString {
             append("HTTP/1.1 ").append(status).append(' ').append(reason(status)).append("\r\n")
@@ -149,7 +155,6 @@ class LoopbackServer private constructor(private val socket: ServerSocket, val r
             append("Content-Length: ").append(bytes.size).append("\r\n")
             append("Cache-Control: no-store\r\n")
             append("Referrer-Policy: no-referrer\r\n")
-            if (location != null) append("Location: ").append(location).append("\r\n")
             append("Connection: close\r\n\r\n")
         }
         connection.getOutputStream().apply {
@@ -161,7 +166,6 @@ class LoopbackServer private constructor(private val socket: ServerSocket, val r
 
     private fun reason(status: Int): String = when (status) {
         200 -> "OK"
-        302 -> "Found"
         400 -> "Bad Request"
         404 -> "Not Found"
         405 -> "Method Not Allowed"
@@ -170,17 +174,22 @@ class LoopbackServer private constructor(private val socket: ServerSocket, val r
 
     /**
      * A plain page in the browser tab the callback ended in: what happened, and
-     * a link back for a browser that will not follow the redirect to the app.
-     * It never contains the code, a token or anything else worth reading.
+     * a button that returns to the app. When [jump] is set the page also tries to
+     * open [RETURN_URL] by itself after a second, which many browsers block for a
+     * custom scheme; the button is what they need then, and a 200 rather than a
+     * 302 is what keeps this page visible when the jump is blocked. It never
+     * contains the code, a token or anything else worth reading.
      */
-    private fun page(title: String, chinese: String, english: String): String = buildString {
+    private fun page(title: String, chinese: String, english: String, jump: Boolean = false): String = buildString {
         append("<!doctype html><html lang=\"zh\"><head><meta charset=\"utf-8\">")
         append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
+        if (jump) append("<meta http-equiv=\"refresh\" content=\"1;url=").append(RETURN_URL).append("\">")
         append("<title>").append(escapeHtml(title)).append(" — LyricsAdapter</title>")
         append("<style>body{font:16px/1.6 system-ui,sans-serif;margin:0;display:flex;min-height:100vh;align-items:center;")
         append("justify-content:center;background:#111;color:#eee}main{max-width:22em;padding:2em;text-align:center}")
-        append("h1{font-size:1.3em;margin:0 0 .6em}p{margin:.4em 0;color:#bbb}a{color:#7ab8ff;display:inline-block;margin-top:1.2em}")
-        append("</style></head><body><main><h1>").append(escapeHtml(title)).append("</h1>")
+        append("h1{font-size:1.3em;margin:0 0 .6em}p{margin:.4em 0;color:#bbb}")
+        append("a{display:inline-block;margin-top:1.4em;padding:.7em 1.4em;border-radius:999px;background:#3b82f6;color:#fff;")
+        append("text-decoration:none;font-weight:600}</style></head><body><main><h1>").append(escapeHtml(title)).append("</h1>")
         append("<p>").append(escapeHtml(chinese)).append("</p>")
         append("<p>").append(escapeHtml(english)).append("</p>")
         append("<a href=\"").append(RETURN_URL).append("\">返回 LyricsAdapter · Back to the app</a>")
@@ -197,7 +206,7 @@ class LoopbackServer private constructor(private val socket: ServerSocket, val r
         /** The path part of the redirect URI; Google matches a Desktop client's loopback redirect by path. */
         const val PATH = "/gdrive-auth"
 
-        /** What the browser is sent to once the callback has been answered, which brings the app forward. */
+        /** What the callback page tries to open, and what its button opens, to bring the app forward. */
         const val RETURN_URL = "lyricsadapter://gdrive-auth-done"
 
         /** How long an authorisation attempt may wait for the browser, after which the socket is released. */

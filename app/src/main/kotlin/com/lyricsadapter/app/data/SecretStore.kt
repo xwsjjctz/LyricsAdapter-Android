@@ -17,6 +17,13 @@ private const val KEY_ALIAS = "lyricsadapter.secrets"
 private const val TRANSFORMATION = "AES/GCM/NoPadding"
 private const val TAG_BITS = 128
 
+/** The smallest IV the Keystore's GCM uses, and the tag every sealed value carries: part of a stored value's minimum size. */
+private const val MIN_IV_BYTES = 12
+private const val GCM_TAG_BYTES = TAG_BITS / 8
+
+/** Version byte, then the IV, then at least the GCM tag over the (possibly empty) plaintext. */
+private const val MIN_STORED_BYTES = 1 + MIN_IV_BYTES + GCM_TAG_BYTES
+
 /**
  * Passwords and tokens, encrypted with an AES key that never leaves the
  * Android Keystore. A value that can no longer be decrypted (the key was
@@ -29,7 +36,14 @@ class SecretStore(context: Context) {
         val stored = prefs.getString(name, null) ?: return null
         return try {
             val bytes = Base64.decode(stored, Base64.NO_WRAP)
-            val ivSize = bytes[0].toInt()
+            // A truncated or malformed value is dropped rather than indexed past its end: the store is
+            // shared preferences, which anything with root (or a restored backup) can have written.
+            val ivSize = bytes.firstOrNull()?.toInt()?.and(0xFF) ?: -1
+            if (bytes.size < MIN_STORED_BYTES || ivSize < MIN_IV_BYTES || bytes.size < 1 + ivSize + GCM_TAG_BYTES) {
+                Log.w(TAG, "Dropping malformed secret $name")
+                prefs.edit().remove(name).apply()
+                return null
+            }
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(TAG_BITS, bytes, 1, ivSize))
             String(cipher.doFinal(bytes, 1 + ivSize, bytes.size - 1 - ivSize), Charsets.UTF_8)

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -18,9 +19,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lyricsadapter.app.AppContainer
 import com.lyricsadapter.app.R
-import com.lyricsadapter.app.data.DriveAction
-import com.lyricsadapter.app.data.DriveOutcome
-import com.lyricsadapter.app.data.DriveState
+import com.lyricsadapter.gdrive.DriveAccountState
+import com.lyricsadapter.gdrive.DriveAction
+import com.lyricsadapter.gdrive.DriveOutcome
 import com.lyricsadapter.app.ui.LabeledField
 import com.lyricsadapter.app.ui.PillButton
 import java.text.SimpleDateFormat
@@ -39,17 +40,19 @@ fun GoogleDriveGroup(container: AppContainer) {
     val account by drive.account.collectAsStateWithLifecycle()
     val action by drive.action.collectAsStateWithLifecycle()
     val outcome by drive.outcome.collectAsStateWithLifecycle()
-    val savedClientId by container.settings.gdriveClientId.value.collectAsStateWithLifecycle()
 
-    var clientIdField by rememberSaveable { mutableStateOf(savedClientId) }
-    var secretField by rememberSaveable { mutableStateOf("") }
-    // Saving first means every action runs against what the fields show; the secret never comes back to be shown.
-    // An emptied id field is not saved: that would drop the tokens granted to the id it used to hold.
-    val save = {
-        if (clientIdField.isNotBlank()) drive.saveClient(clientIdField, secretField.takeIf(String::isNotBlank))
+    // The client id is not sensitive and may be restored; the secret is a password and must not
+    // reach the saved state, so it is remembered (and dropped) for this composition only.
+    var clientIdField by rememberSaveable { mutableStateOf(drive.clientId) }
+    var secretField by remember { mutableStateOf("") }
+    val idle = action == null
+
+    // Every action hands the page's fields to the flow, which saves them inside the same critical
+    // section that writes the tokens; the secret then leaves the field at once.
+    fun start(signIn: (clientId: String, clientSecret: String?) -> Unit) {
+        signIn(clientIdField, secretField.takeIf(String::isNotBlank))
         secretField = ""
     }
-    val idle = action == null
 
     SettingsGroup(title = stringResource(R.string.gdrive_title), footer = stringResource(R.string.gdrive_footer)) {
         Column(Modifier.padding(16.dp)) {
@@ -76,10 +79,7 @@ fun GoogleDriveGroup(container: AppContainer) {
         PillButton(
             stringResource(if (action == DriveAction.SignIn) R.string.gdrive_sign_in_pending else R.string.gdrive_sign_in),
             enabled = clientIdField.isNotBlank() && idle,
-            onClick = {
-                save()
-                drive.signIn()
-            },
+            onClick = { start(drive::signIn) },
         )
     }
     outcomeText(outcome)?.let { (text, error) -> StatusText(text, error) }
@@ -97,27 +97,13 @@ fun GoogleDriveGroup(container: AppContainer) {
         SettingsRow(
             stringResource(if (action == DriveAction.Refresh) R.string.gdrive_refreshing else R.string.gdrive_test_refresh),
             chevron = false,
-            onClick = if (idle) {
-                {
-                    save()
-                    drive.testRefresh()
-                }
-            } else {
-                null
-            },
+            onClick = if (idle) ({ start(drive::testRefresh) }) else null,
         )
         RowDivider()
         SettingsRow(
             stringResource(if (action == DriveAction.List) R.string.gdrive_listing else R.string.gdrive_test_list),
             chevron = false,
-            onClick = if (idle) {
-                {
-                    save()
-                    drive.testListRoot()
-                }
-            } else {
-                null
-            },
+            onClick = if (idle) ({ start(drive::testListRoot) }) else null,
         )
         if (account.hasClientSecret) {
             RowDivider()
@@ -147,7 +133,7 @@ private fun outcomeText(outcome: DriveOutcome?): Pair<String, Boolean>? = when (
 
 /** The access token's state in words: a lifetime in the same clock the phone shows elsewhere. */
 @Composable
-private fun tokenState(account: DriveState): String {
+private fun tokenState(account: DriveAccountState): String {
     val expires = account.expiresAtMillis
     return when {
         !account.connected -> stringResource(R.string.cloud_not_connected)

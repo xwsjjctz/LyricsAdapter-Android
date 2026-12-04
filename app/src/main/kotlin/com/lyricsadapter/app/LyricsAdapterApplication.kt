@@ -6,11 +6,11 @@ import com.lyricsadapter.app.data.AppSettings
 import com.lyricsadapter.app.data.CloudLibrary
 import com.lyricsadapter.app.data.CoverStore
 import com.lyricsadapter.app.data.FolderScanner
-import com.lyricsadapter.app.data.GoogleDriveAuth
 import com.lyricsadapter.app.data.LibraryDatabase
 import com.lyricsadapter.app.data.LibraryRepository
 import com.lyricsadapter.app.data.SecretStore
 import com.lyricsadapter.app.data.TrackReader
+import com.lyricsadapter.app.data.googleDriveAccount
 import com.lyricsadapter.app.playback.PlayerConnection
 import com.lyricsadapter.app.plugins.AndroidPluginStore
 import com.lyricsadapter.app.plugins.LyricsTranslation
@@ -64,7 +64,7 @@ class AppContainer(context: Context) {
     val player = PlayerConnection(context)
 
     /** The Google Drive gate: desktop's OAuth client, the loopback authorisation and the tokens it keeps. */
-    val drive = GoogleDriveAuth(context, settings, secrets, scope)
+    val drive = googleDriveAccount(context, settings, secrets, scope)
 
     /** Newer versions of the app itself, from its releases. */
     val updater = AppUpdater(context, BuildConfig.UPDATE_FEED_URL, scope)

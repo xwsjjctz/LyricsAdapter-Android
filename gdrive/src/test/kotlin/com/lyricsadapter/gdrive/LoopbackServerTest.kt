@@ -10,6 +10,7 @@ import java.net.Socket
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -50,14 +51,17 @@ class LoopbackServerTest {
     }
 
     @Test
-    fun `answers the callback with a redirect to the app and no code in the page`() = runTest {
+    fun `answers the callback with a page that returns to the app and no code`() = runTest {
         LoopbackServer.open().use { server ->
             val callback = async(Dispatchers.IO) { server.awaitCallback("state-1") }
 
             val response = request(server, "${LoopbackServer.PATH}?code=4/authorised-code&state=state-1")
 
-            assertEquals(302, response.status)
-            assertEquals(LoopbackServer.RETURN_URL, response.location)
+            // A 200 with the page, not a 302: a browser that blocks the jump to a custom scheme still shows the button.
+            assertEquals(200, response.status)
+            assertNull(response.location, "the answer must not redirect to the app by itself")
+            assertTrue(response.body.contains("http-equiv=\"refresh\""), "the page must try the jump on its own")
+            assertTrue(response.body.contains(LoopbackServer.RETURN_URL), "the page must link back to the app")
             assertFalse(response.body.contains("authorised-code"), "the page must not repeat the code")
             assertEquals(LoopbackCallback.Authorized("4/authorised-code"), callback.await())
         }
@@ -72,7 +76,8 @@ class LoopbackServerTest {
             val late = request(server, "${LoopbackServer.PATH}?code=real&state=state-1")
 
             assertEquals(400, forged.status)
-            assertEquals(302, late.status)
+            assertFalse(forged.body.contains("http-equiv=\"refresh\""), "a refused request must not pull the app forward")
+            assertEquals(200, late.status)
             assertEquals(LoopbackCallback.Authorized("real"), callback.await())
         }
     }
@@ -85,6 +90,7 @@ class LoopbackServerTest {
             val response = request(server, "${LoopbackServer.PATH}?error=access_denied&state=state-1")
 
             assertEquals(200, response.status)
+            assertTrue(response.body.contains("access_denied"), "the page says why, and that is Google's code, not a secret")
             assertEquals(LoopbackCallback.Denied("access_denied"), callback.await())
         }
     }
@@ -95,7 +101,7 @@ class LoopbackServerTest {
             val callback = async(Dispatchers.IO) { server.awaitCallback("state-1") }
 
             assertEquals(400, request(server, "${LoopbackServer.PATH}?error=access_denied&state=state-2").status)
-            assertEquals(302, request(server, "${LoopbackServer.PATH}?code=real&state=state-1").status)
+            assertEquals(200, request(server, "${LoopbackServer.PATH}?code=real&state=state-1").status)
             assertEquals(LoopbackCallback.Authorized("real"), callback.await())
         }
     }
@@ -106,7 +112,7 @@ class LoopbackServerTest {
             val callback = async(Dispatchers.IO) { server.awaitCallback("state-1") }
 
             assertEquals(404, request(server, "/favicon.ico").status)
-            assertEquals(302, request(server, "${LoopbackServer.PATH}?code=real&state=state-1").status)
+            assertEquals(200, request(server, "${LoopbackServer.PATH}?code=real&state=state-1").status)
             assertEquals(LoopbackCallback.Authorized("real"), callback.await())
         }
     }
@@ -118,7 +124,7 @@ class LoopbackServerTest {
             val url = java.net.URI(server.redirectUri)
             Socket().use { socket -> socket.connect(InetSocketAddress(url.host, url.port), 5_000) }
 
-            assertEquals(302, request(server, "${LoopbackServer.PATH}?code=real&state=state-1").status)
+            assertEquals(200, request(server, "${LoopbackServer.PATH}?code=real&state=state-1").status)
             assertEquals(LoopbackCallback.Authorized("real"), callback.await())
         }
     }
