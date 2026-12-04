@@ -134,7 +134,7 @@ fun SettingsScreen(container: AppContainer, initialPage: SettingsPage, onClose: 
                 SettingsPage.Root -> RootPage(container, onOpen = { location = SettingsLocation(it) })
                 SettingsPage.General -> GeneralPage(container)
                 SettingsPage.Focus -> FocusPage(settings)
-                SettingsPage.Cloud -> CloudPage(settings)
+                SettingsPage.Cloud -> CloudPage(container)
                 SettingsPage.Plugins -> PluginsPage(container, onOpenPlugin = { location = location.copy(plugin = it) })
                 SettingsPage.About -> AboutPage(container.updater)
                 }
@@ -264,9 +264,10 @@ private fun FocusPage(settings: AppSettings) {
     }
 }
 
-/** Desktop's WebDAV section: test the connection, and save only once it works. */
+/** Desktop's WebDAV section: test the connection, and save only once it works; the Google Drive gate under it, as M0 validates it. */
 @Composable
-private fun CloudPage(settings: AppSettings) {
+private fun CloudPage(container: AppContainer) {
+    val settings = container.settings
     val saved by settings.webDavConfig.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var url by rememberSaveable { mutableStateOf(saved?.serverUrl.orEmpty()) }
@@ -326,6 +327,7 @@ private fun CloudPage(settings: AppSettings) {
             })
         }
     }
+    GoogleDriveGroup(container)
 }
 
 private class CloudTexts(val fillAll: String, val connected: String, val invalidUrl: String)

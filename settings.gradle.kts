@@ -19,6 +19,7 @@ rootProject.name = "lyricsadapter-android"
 
 include(":app")
 include(":audio-tags")
+include(":gdrive")
 include(":library")
 include(":lyrics")
 include(":plugin-host")

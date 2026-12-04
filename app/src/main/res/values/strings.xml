@@ -152,6 +152,33 @@
     <string name="webdav_invalid_url">服务器地址无效，请以 http:// 或 https:// 开头</string>
     <string name="webdav_footer">云端曲库与桌面版共用同一个 WebDAV 目录和 meta.json。部分网盘需要先在网页端生成应用密码。</string>
     <string name="webdav_disconnect">断开连接</string>
+
+    <!-- Google Drive (M0 OAuth gate) -->
+    <string name="gdrive_title">Google Drive（M0 OAuth 验证）</string>
+    <string name="gdrive_footer">与桌面版共用同一个 Google OAuth Desktop 客户端：填入桌面版使用的 Client ID 与 Client Secret。授权在系统浏览器里完成，回调经本机 127.0.0.1 上本应用打开的端口回来；这里只验证链路，云端曲库尚未接入。</string>
+    <string name="gdrive_client_id">Client ID</string>
+    <string name="gdrive_client_secret">Client Secret</string>
+    <string name="gdrive_client_secret_saved">已保存</string>
+    <string name="gdrive_client_secret_keep">留空保留已存的值</string>
+    <string name="gdrive_client_secret_optional">可选，留空则以不带 client_secret 的方式授权</string>
+    <string name="gdrive_client_secret_clear">清除已存的 Client Secret</string>
+    <string name="gdrive_sign_in">授权登录</string>
+    <string name="gdrive_sign_in_pending">等待浏览器授权…</string>
+    <string name="gdrive_signed_in">授权成功，token 已加密保存</string>
+    <string name="gdrive_signed_out">已断开连接</string>
+    <string name="gdrive_account">账号</string>
+    <string name="gdrive_account_email">邮箱</string>
+    <string name="gdrive_token_state">Access Token</string>
+    <string name="gdrive_token_valid_until">有效至 %1$s</string>
+    <string name="gdrive_token_expired">已过期，可测试刷新</string>
+    <string name="gdrive_test_refresh">测试刷新 Token</string>
+    <string name="gdrive_refreshing">正在刷新 Token…</string>
+    <string name="gdrive_refresh_ok">刷新成功，新的 token 有效至 %1$s</string>
+    <string name="gdrive_test_list">测试列举根目录（5 项）</string>
+    <string name="gdrive_listing">正在列举…</string>
+    <string name="gdrive_list_ok">根目录前 %1$d 项：%2$s</string>
+    <string name="gdrive_list_empty">根目录没有文件</string>
+    <string name="gdrive_disconnect">断开连接</string>
     <string name="about_version">版本 %1$s</string>
     <string name="about_desktop">桌面版 LyricsAdapter</string>
     <string name="about_licenses">开源许可</string>

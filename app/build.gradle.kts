@@ -116,6 +116,7 @@ androidComponents {
 dependencies {
     implementation(project(":library"))
     implementation(project(":webdav"))
+    implementation(project(":gdrive"))
     implementation(project(":plugin-host"))
     implementation(project(":update"))
     implementation(libs.jna) {
@@ -126,6 +127,7 @@ dependencies {
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.browser)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.media3.exoplayer)

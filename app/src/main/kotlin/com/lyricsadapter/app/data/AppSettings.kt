@@ -95,6 +95,13 @@ class AppSettings(context: Context, private val secrets: SecretStore) {
     /** Desktop's `plugin_lyrics_language`: the language lyrics are translated into. */
     val translationLanguage: Setting<String> = Setting(prefs, "plugin_lyrics_language", prefs.getString("plugin_lyrics_language", null) ?: "zh") { it }
 
+    /**
+     * The client id of the Google OAuth Desktop client the Google Drive gate is
+     * lent (desktop's own); its secret goes through [SecretStore], with the tokens.
+     */
+    val gdriveClientId: Setting<String> =
+        Setting(prefs, "gdriveClientId", prefs.getString("gdriveClientId", null).orEmpty()) { it }
+
     val focusBackgroundBlur = RangeSetting(prefs, "focusBgBlurRadius", 40..80, 80)
     val focusFontSize = RangeSetting(prefs, "focusLyricsFontSize", 24..40, 32)
     val focusLineSpacing = RangeSetting(prefs, "focusLyricLineSpacing", 12..48, 30)

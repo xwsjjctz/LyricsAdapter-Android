@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 12 and newer. The secrets file stays out of both cloud backups and
+  device-to-device transfers: it is encrypted with this device's Keystore key,
+  so elsewhere it would only be unreadable (SecretStore reads it as absent).
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="secrets.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="secrets.xml" />
+    </device-transfer>
+</data-extraction-rules>

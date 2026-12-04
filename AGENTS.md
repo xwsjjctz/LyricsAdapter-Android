@@ -48,6 +48,7 @@ Change them only when the owner asks.
 | `library/` | Pure Kotlin library model: `Track`, the poster wall layout (`wall/`: desktop's narrow templates and its wide band packer, tested cell by cell against desktop's TypeScript output), download file names, and what following a folder adds and removes (`FolderSync`) |
 | `webdav/` | Pure Kotlin WebDAV client on OkHttp: connection test, PROPFIND listing, text files, byte ranges; paths follow desktop's `webdavPath.ts`; reads desktop's Metadata v3 (`_manifest.json` + `_chunk_*.json`) |
 | `update/` | Pure Kotlin logic of the app's own updates: `AppVersion` (parsing, ordering, desktop's rule for who follows pre-releases) and `ReleaseFeed` (GitHub's release list read into installable releases, the one to update to, which download addresses are trusted) |
+| `gdrive/` | Pure Kotlin Google Drive gate: PKCE (S256) and `state`, the RFC 8252 loopback socket Google's Desktop-client redirect comes back to, the token exchange and refresh, and the `files.list` probe; no `android.*`, so the flow is tested on the JVM |
 | `app/` | The Android app: SAF import into Room, Media3 playback service, the playlist page (search pinned over the list) and settings under iOS 26 Apple Music style Liquid Glass controls (`ui/glass/` on Kyant0's Backdrop library: the mini player over a draggable tab bar, menus drawn in the page, one edge look for all glass in `GlassSurface.kt`, the header's scroll edge, whose veil thickens to the page's colour at the top), last playback restored on start, online downloads and focus mode |
 | `tools/i18n/` | `generate.py` writes `values-en/ja/ko/de/fr` from `values/strings.xml`: strings whose Chinese matches desktop's `zh.json` take desktop's translations, the rest come from `manual.py` |
 | `tools/icons/` | `generate.py` writes the `ui_*`/`ms_*` drawables from desktop's Material Symbols Rounded font (`node_modules/material-symbols`) at the axes desktop's CSS uses: FILL 0 opsz 24 by default, FILL 1 opsz 48 in focus mode |
@@ -62,7 +63,7 @@ Change them only when the owner asks.
 ./gradlew :audio-tags:test                       # builds the host library with cargo first
 ./gradlew :audio-tags:generateBindings           # after changing the Rust API
 (cd audio-tags/fixtures && npm install && npm run generate)   # needs ffmpeg and metaflac
-./gradlew :lyrics:test :library:test :webdav:test :update:test
+./gradlew :lyrics:test :library:test :webdav:test :update:test :gdrive:test
 node lyrics/fixtures/generate.mjs ../LyricsAdapter   # after changing parser cases; argument is the desktop checkout
 ./gradlew :app:installDebug                      # installs as com.lyricsadapter.app.debug
 ./gradlew :app:installProfile                    # release code (R8) under the debug id and key, for measuring speed

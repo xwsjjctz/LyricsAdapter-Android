@@ -6,6 +6,7 @@ import com.lyricsadapter.app.data.AppSettings
 import com.lyricsadapter.app.data.CloudLibrary
 import com.lyricsadapter.app.data.CoverStore
 import com.lyricsadapter.app.data.FolderScanner
+import com.lyricsadapter.app.data.GoogleDriveAuth
 import com.lyricsadapter.app.data.LibraryDatabase
 import com.lyricsadapter.app.data.LibraryRepository
 import com.lyricsadapter.app.data.SecretStore
@@ -61,6 +62,9 @@ class AppContainer(context: Context) {
     val online = OnlineLibrary(sources, File(context.filesDir, "online-library.json"), scope)
     val downloads = OnlineDownloads(context.contentResolver, sources, library, File(context.cacheDir, "downloads"), scope)
     val player = PlayerConnection(context)
+
+    /** The Google Drive gate: desktop's OAuth client, the loopback authorisation and the tokens it keeps. */
+    val drive = GoogleDriveAuth(context, settings, secrets, scope)
 
     /** Newer versions of the app itself, from its releases. */
     val updater = AppUpdater(context, BuildConfig.UPDATE_FEED_URL, scope)
