@@ -9,7 +9,7 @@
 - 在线歌曲下载：128kbps / 320kbps / FLAC，按实际音质命名，写入标签、歌词、逐字歌词和封面，存到 Music/LyricsAdapter 并加入本地曲库；封面上显示进度
 - 元数据编辑：封面、标题、艺术家、专辑、歌词（含逐字歌词原文），写回文件
 - 专注模式：桌面同款背景、竖屏与横屏布局、控制区；打开时先排当前唱到的十来行歌词，其余在页面到位后逐帧补齐，点击后不再停顿；逐字歌词、错落滚动、间奏、长音光晕，透明度与模糊取 AMLL 的值
-- 云端曲库：WebDAV，读取桌面写的 Metadata v3，清单外的歌曲从文件头读标签
+- 云端曲库：WebDAV 与 Google Drive 两朵云合在一个槽位里，各自缓存与封面目录，连不上的云先隐藏、三天不连通就清本地缓存；WebDAV 读取桌面写的 Metadata v3，清单外的歌曲与 Drive 的歌曲都从文件头读标签（同一套 512KB→4MB 稀疏文件 + Rust lofty 管线），Drive 歌曲按 size/修改时间/md5/`.lrc` 指纹增量同步、两路并发、每 5 首落盘，截断的扫描不会替换曲库；播放 Drive 歌曲走 `gdrive:<fileId>`，令牌只发给 googleapis 的文件接口，401 自动换一次令牌，熄屏也不断流
 - 插件：官方目录下载或本地安装，扫码 / Cookie 登录，在线搜索、播放、歌词与歌单；插件平台（`activate(context)`）的音乐源与歌词翻译插件：设置页按清单显示配置项，专注模式里一键显示对照译文
 - 设置：通用（语言、外观）、专注模式、云端曲库、插件、关于
 - 应用更新：与桌面版一样从 GitHub Release 更新自己。启动几秒后和在「设置 › 关于」里手动检查；发现新版本后直接下载（按流量计费的网络下等你点「下载更新」），校验大小、SHA-256、包名和版本；下载好后可以点「安装更新」，或者在没有播放时把应用退到后台，它会自己装好，下次打开就是新版。第一次需要在系统里允许本应用「安装未知应用」，之后 Android 12 及以上可以不再弹确认（在 Android 14 和 16 的模拟器上实测如此，各家 ROM 可能仍会询问）；系统坚持要确认时，回到应用会提示到设置里安装。更新是覆盖安装，曲库、插件和登录状态都保留
@@ -26,7 +26,7 @@
 | `lyrics/` | 纯 Kotlin 的 LRC/QRC/YRC 解析与歌词行模型；`fixtures/` 记录桌面 `lrcParser.ts` 对同一批输入的解析结果，测试逐项对照 |
 | `library/` | 纯 Kotlin 的曲库模型：`Track`、海报墙布局（`wall/`，窄屏模板与宽屏分带，测试与桌面 TypeScript 的输出逐格比对）、下载文件命名、文件夹同步的增删判断（`FolderSync`） |
 | `update/` | 纯 Kotlin 的应用更新逻辑：版本号的解析与比较（`AppVersion`）、读 GitHub 的发布列表并选出要更新到的版本（`ReleaseFeed`） |
-| `gdrive/` | 纯 Kotlin 的 Google Drive 接入：`DriveAccount`（页面给来的客户端与 token 在同一把 mutex 里写入，存盘前复核 generation；断开时取消在途刷新并占住闸门，直到清理完成才放手）、PKCE（S256）与 `state`、Google Desktop 客户端回调用的 RFC 8252 回环监听（`LoopbackServer`）与回到应用的页面、换取与刷新 token、`files.list` 只读探测；不依赖 `android.*`，流程可在 JVM 上测试 |
+| `gdrive/` | 纯 Kotlin 的 Google Drive 接入：`DriveAccount`（客户端与 token 在同一把 mutex 里写入，存盘前复核 generation；断开时占住闸门直到清理完成）、PKCE 与 RFC 8252 回环回调页；`DriveApi`（带快捷方式的目录列举、BFS 扫描歌曲与同目录 `.lrc`、500 个目录上限与截断标记、带 206 校验和字节上限的分段读取、`.lrc` 文本 UTF-8/GB18030、分页环防护、429/5xx/限流 403 退避）；不依赖 `android.*`，全部可在 JVM 上测试 |
 | `app/` | 安卓应用：系统文件选择器导入（持久化授权）、标签存入 Room、Media3 后台播放（通知栏、锁屏、耳机拔出暂停）、Apple Music 风格的曲库列表、液态玻璃标签栏、控制栏与菜单、专注模式歌词（点歌词跳转） |
 | `buildSrc/` | 两个安卓工程共用的 cargo-ndk 构建任务 |
 | `spike-android/` | 安卓工程，插桩测试在设备或模拟器上跑同样的检查；构建时用 cargo-ndk 编出 `libaudio_tags.so`。桌面图标打开的是歌词渲染原型（`src/main/kotlin/.../lyrics/`），演示歌词由 `tools/demo-lyrics.mjs` 交给桌面仓库的 `lrcParser.ts` 解析生成，歌词文字是原创的 |

@@ -13,7 +13,7 @@
         <item quantity="other">%1$d 首歌曲 · %2$s</item>
     </plurals>
     <string name="empty_local">把手机里的 MP3、FLAC 导入进来</string>
-    <string name="empty_cloud">连接 WebDAV 后，云端曲库会显示在这里</string>
+    <string name="empty_cloud">连接 WebDAV 或 Google Drive 后，云端曲库会显示在这里</string>
     <string name="empty_online">在搜索里播放或添加的在线歌曲会出现在这里</string>
     <string name="empty_playlist">登录音乐源后，点上方标题，从下拉菜单里打开歌单</string>
     <string name="open_settings">打开设置</string>
@@ -154,8 +154,34 @@
     <string name="webdav_disconnect">断开连接</string>
 
     <!-- Google Drive (M0 OAuth gate) -->
-    <string name="gdrive_title">Google Drive（M0 OAuth 验证）</string>
-    <string name="gdrive_footer">与桌面版共用同一个 Google OAuth Desktop 客户端：填入桌面版使用的 Client ID 与 Client Secret。授权在系统浏览器里完成，回调经本机 127.0.0.1 上本应用打开的端口回来；这里只验证链路，云端曲库尚未接入。</string>
+    <string name="gdrive_title">Google Drive</string>
+    <string name="gdrive_footer">与桌面版共用同一个 Google OAuth Desktop 客户端：填入桌面版使用的 Client ID 与 Client Secret，授权在系统浏览器里完成，回调经本机 127.0.0.1 上本应用打开的端口回来。</string>
+    <string name="gdrive_steps_title">在 Google Cloud 里配置（4 步）</string>
+    <string name="gdrive_step_1">在 Google Cloud Console 新建项目，启用 Google Drive API。</string>
+    <string name="gdrive_step_2">OAuth 同意屏幕：User Type 选 External；测试阶段把要用的账号加成 Test user。</string>
+    <string name="gdrive_step_3">创建凭据 › OAuth 客户端 ID，应用类型选「桌面应用」，复制 Client ID（有 Secret 一并复制）。</string>
+    <string name="gdrive_step_4">把同意屏幕的发布状态切到 Production；否则 refresh token 7 天后失效（受限 scope 需通过验证或保持测试用户）。</string>
+    <string name="gdrive_root_title">音乐目录</string>
+    <string name="gdrive_root_my_drive">我的云端硬盘</string>
+    <string name="gdrive_root_current">当前目录</string>
+    <string name="gdrive_root_browse">浏览目录</string>
+    <string name="gdrive_root_close">收起目录</string>
+    <string name="gdrive_root_use">用这个目录</string>
+    <string name="gdrive_root_up">返回上级</string>
+    <string name="gdrive_root_refresh">刷新目录</string>
+    <string name="gdrive_folder_loading">正在读取目录…</string>
+    <string name="gdrive_folders_empty">这个目录里没有子目录</string>
+    <string name="gdrive_folders_failed">无法读取目录：%1$s</string>
+    <string name="gdrive_sync_title">同步</string>
+    <string name="gdrive_sync_now">立即同步</string>
+    <string name="gdrive_syncing">正在同步…</string>
+    <string name="gdrive_sync_done">已读到 %1$d 首，走过 %2$d 个目录</string>
+    <string name="gdrive_sync_none">还没有同步过</string>
+    <string name="gdrive_sync_truncated">目录超过上限，本次同步未完成，曲库保持原样</string>
+    <string name="gdrive_unreachable">Google Drive 暂时连不上，曲库先隐藏；连续 3 天连不上会清掉本地缓存。</string>
+    <string name="cloud_source_webdav">WebDAV</string>
+    <string name="cloud_filter_all">全部云端</string>
+    <string name="cloud_filter_label">云端来源</string>
     <string name="gdrive_client_id">Client ID</string>
     <string name="gdrive_client_secret">Client Secret</string>
     <string name="gdrive_client_secret_saved">已保存</string>

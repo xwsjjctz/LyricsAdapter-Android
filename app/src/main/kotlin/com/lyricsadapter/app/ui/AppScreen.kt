@@ -65,6 +65,7 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.lyricsadapter.app.AppContainer
 import com.lyricsadapter.app.R
+import com.lyricsadapter.app.data.CloudSource
 import com.lyricsadapter.app.data.CloudStatus
 import com.lyricsadapter.app.data.EditResult
 import com.lyricsadapter.app.data.FocusSettings
@@ -144,6 +145,7 @@ fun AppScreen(container: AppContainer, onSettled: () -> Unit = {}) {
     val localTracks by library.tracks.collectAsStateWithLifecycle()
     val cloudTracks by container.cloud.tracks.collectAsStateWithLifecycle()
     val cloudStatus by container.cloud.status.collectAsStateWithLifecycle()
+    val cloudSources by container.cloud.sources.collectAsStateWithLifecycle()
     val onlineEntries by container.online.entries.collectAsStateWithLifecycle()
     val downloads by container.downloads.progress.collectAsStateWithLifecycle()
     val openedPlaylist by container.online.playlist.collectAsStateWithLifecycle()
@@ -182,7 +184,13 @@ fun AppScreen(container: AppContainer, onSettled: () -> Unit = {}) {
     LaunchedEffect(library) { library.events.collect { notice -> context.showNotice(notice) } }
     LaunchedEffect(container.downloads) { container.downloads.results.collect { outcome -> context.showDownload(outcome) } }
 
-    val cloudList = remember(cloudTracks) { cloudTracks.map { it.toTrack() } }
+    // The slot can be narrowed to one cloud; a cloud that goes away drops the filter rather than hiding everything.
+    var cloudFilterName by rememberSaveable { mutableStateOf<String?>(null) }
+    val cloudFilter = cloudFilterName?.let { name -> CloudSource.entries.firstOrNull { it.name == name } }
+    LaunchedEffect(cloudSources) { if (cloudFilter != null && cloudFilter !in cloudSources) cloudFilterName = null }
+    val cloudList = remember(cloudTracks, cloudFilter) {
+        cloudTracks.filter { cloudFilter == null || it.source == cloudFilter }.map { it.toTrack() }
+    }
     val onlineList = remember(onlineEntries) { onlineEntries.map { it.toTrack() } }
     val playlistList = remember(openedPlaylist) { openedPlaylist?.songs.orEmpty().map { it.toTrack() } }
     val tracksOf = { target: SlotId ->
@@ -425,6 +433,9 @@ fun AppScreen(container: AppContainer, onSettled: () -> Unit = {}) {
                                     },
                                     onSlotMenuOpen = { playlistsWanted++ },
                                     more = more,
+                                    cloudSources = cloudSources,
+                                    cloudFilter = cloudFilter,
+                                    onCloudFilter = { source -> cloudFilterName = source?.name },
                                 ),
                                 search = search,
                                 empty = emptyContent(

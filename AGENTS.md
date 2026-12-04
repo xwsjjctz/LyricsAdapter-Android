@@ -48,7 +48,7 @@ Change them only when the owner asks.
 | `library/` | Pure Kotlin library model: `Track`, the poster wall layout (`wall/`: desktop's narrow templates and its wide band packer, tested cell by cell against desktop's TypeScript output), download file names, and what following a folder adds and removes (`FolderSync`) |
 | `webdav/` | Pure Kotlin WebDAV client on OkHttp: connection test, PROPFIND listing, text files, byte ranges; paths follow desktop's `webdavPath.ts`; reads desktop's Metadata v3 (`_manifest.json` + `_chunk_*.json`) |
 | `update/` | Pure Kotlin logic of the app's own updates: `AppVersion` (parsing, ordering, desktop's rule for who follows pre-releases) and `ReleaseFeed` (GitHub's release list read into installable releases, the one to update to, which download addresses are trusted) |
-| `gdrive/` | Pure Kotlin Google Drive gate: `DriveAccount` (the page's client and the tokens written under one mutex, a generation checked before anything is stored, and a disconnect that cancels the work under way and keeps the gate busy until its cleanup has run, so it cannot clear a later sign-in), PKCE (S256) and `state`, the RFC 8252 loopback socket Google's Desktop-client redirect comes back to and the page that returns to the app, the token exchange and refresh, and the `files.list` probe; no `android.*`, so the flow is tested on the JVM |
+| `gdrive/` | Pure Kotlin Google Drive library and account: `DriveAccount` (client and tokens under one mutex, a generation checked before anything is stored, a disconnect that keeps the gate busy until its cleanup has run) with PKCE, the RFC 8252 loopback socket and the page that returns to the app; and `DriveApi` — folder listing with shortcuts, a breadth-first scan for songs and their `.lrc` sidecars (500 folders, reports truncation), ranged reads with a 206 check and a byte cap, `.lrc` text (UTF-8 or GB18030), page-loop protection and Google's 429/5xx/rate-limit-403 backoff. No `android.*`, so all of it is tested on the JVM |
 | `app/` | The Android app: SAF import into Room, Media3 playback service, the playlist page (search pinned over the list) and settings under iOS 26 Apple Music style Liquid Glass controls (`ui/glass/` on Kyant0's Backdrop library: the mini player over a draggable tab bar, menus drawn in the page, one edge look for all glass in `GlassSurface.kt`, the header's scroll edge, whose veil thickens to the page's colour at the top), last playback restored on start, online downloads and focus mode |
 | `tools/i18n/` | `generate.py` writes `values-en/ja/ko/de/fr` from `values/strings.xml`: strings whose Chinese matches desktop's `zh.json` take desktop's translations, the rest come from `manual.py` |
 | `tools/icons/` | `generate.py` writes the `ui_*`/`ms_*` drawables from desktop's Material Symbols Rounded font (`node_modules/material-symbols`) at the axes desktop's CSS uses: FILL 0 opsz 24 by default, FILL 1 opsz 48 in focus mode |
@@ -119,6 +119,28 @@ the manifest does not describe. Like desktop, it writes what those head reads
 found back to the folder (`CloudMetadataWriter`: server manifest as baseline,
 chunks first and manifest last) only on 123pan; generic WebDAV stays read-only. Playback adds Basic authentication only for
 the WebDAV host (`PlaybackService`), so redirects to a CDN never carry it.
+
+The slot holds two clouds: `WebDavLibrary` and `GDriveLibrary`, aggregated by
+`CloudLibrary`. Each keeps its own cache and cover directory
+(`cloud-library.json`/`cloud-covers/`, `gdrive-library.json`/`gdrive-covers/`),
+so one cloud's cleanup never deletes the other's covers; a Drive song's id is
+`gdrive:<fileId>` beside WebDAV's `webdav:<path>`. `CloudHealth`
+(`cloud-health.json`) records what was reached and since when it was not: an
+unreachable cloud's songs are hidden from the list and the counts, and its cache
+is dropped after three days offline (credentials and remote files are never
+touched). Both clouds read tags, covers and embedded lyrics through the same
+`CloudHeadProber` (512 KB, then 4 MB, into a sparse scratch file, then the Rust
+`audio-tags` bindings). A Drive scan fingerprints each song by size,
+`modifiedTime`, md5 and its `.lrc` id, skips unchanged ones, probes two at a
+time and flushes its cache every five, and refuses a truncated scan rather than
+replacing the library with a partial one.
+
+Drive playback resolves `gdrive:<fileId>` to
+`https://www.googleapis.com/drive/v3/files/<fileId>?alt=media`; the token is
+attached by `GDriveAuthorization` only for that host and path, a refused token
+is renewed once by `GDriveAuthenticator`, and the player keeps the network awake
+(`WAKE_MODE_NETWORK`) with a load-error policy that waits out 429/5xx and fails
+401/404 at once.
 
 ## Tag writing
 

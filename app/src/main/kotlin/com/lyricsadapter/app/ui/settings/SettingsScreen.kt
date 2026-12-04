@@ -281,7 +281,7 @@ private fun CloudPage(container: AppContainer) {
         invalidUrl = stringResource(R.string.webdav_invalid_url),
     )
 
-    SettingsGroup(footer = stringResource(R.string.webdav_footer)) {
+    SettingsGroup(title = stringResource(R.string.cloud_source_webdav), footer = stringResource(R.string.webdav_footer)) {
         Column(Modifier.padding(16.dp)) {
             LabeledField(stringResource(R.string.webdav_url), url, { url = it.trim() }, placeholder = "https://webdav.123pan.cn/webdav", keyboardType = KeyboardType.Uri)
             Spacer(Modifier.height(12.dp))

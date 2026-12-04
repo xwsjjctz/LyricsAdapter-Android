@@ -50,6 +50,7 @@ import com.lyricsadapter.app.R
 import com.lyricsadapter.app.plugins.DownloadQuality
 import com.lyricsadapter.app.plugins.OnlinePlaylist
 import com.lyricsadapter.app.data.LibraryLayout
+import com.lyricsadapter.app.data.CloudSource
 import com.lyricsadapter.app.data.SlotId
 import com.lyricsadapter.library.Track
 import kotlin.math.roundToInt
@@ -116,6 +117,10 @@ class HeaderMenus(
     val onSlotMenuOpen: () -> Unit,
     /** The page's other actions, behind the "more" button. */
     val more: List<MenuEntry>,
+    /** The clouds the slot can show now, offered as a filter when there is more than one. */
+    val cloudSources: List<CloudSource> = emptyList(),
+    val cloudFilter: CloudSource? = null,
+    val onCloudFilter: (CloudSource?) -> Unit = {},
 )
 
 /** What an empty slot says, and the one action that fills it, if any. */
@@ -408,6 +413,19 @@ private fun LibraryHeader(
                     }
                     add(MenuEntry.Item(manageTitle, R.drawable.ui_visibility) { managerAt = anchor })
                 }
+                // With both clouds connected, the slot can be narrowed to one of them, as desktop's source picker does.
+                if (slot == SlotId.Cloud && menus.cloudSources.size > 1) {
+                    add(MenuEntry.Separator)
+                    add(MenuEntry.Label(stringResource(R.string.cloud_filter_label)))
+                    add(MenuEntry.Item(stringResource(R.string.cloud_filter_all), R.drawable.ui_cloud, checked = menus.cloudFilter == null) { menus.onCloudFilter(null) })
+                    menus.cloudSources.forEach { source ->
+                        add(
+                            MenuEntry.Item(stringResource(source.titleRes()), source.iconRes(), checked = menus.cloudFilter == source) {
+                                menus.onCloudFilter(if (menus.cloudFilter == source) null else source)
+                            },
+                        )
+                    }
+                }
             },
             onDismiss = { switcherAt = null },
         )
@@ -429,6 +447,17 @@ private fun LibraryHeader(
         )
     }
     moreAt?.let { anchor -> ContextMenu(anchor = anchor, entries = menus.more, onDismiss = { moreAt = null }) }
+}
+
+/** The slot name a cloud is shown as, and the icon beside it. */
+private fun CloudSource.titleRes(): Int = when (this) {
+    CloudSource.WebDav -> R.string.cloud_source_webdav
+    CloudSource.GDrive -> R.string.gdrive_title
+}
+
+private fun CloudSource.iconRes(): Int = when (this) {
+    CloudSource.WebDav -> R.drawable.ui_cloud
+    CloudSource.GDrive -> R.drawable.ui_cloud
 }
 
 /** Just under this element, in window coordinates: where its menu opens. */
