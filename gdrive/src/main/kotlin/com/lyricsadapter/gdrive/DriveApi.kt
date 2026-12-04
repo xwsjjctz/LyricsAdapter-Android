@@ -109,8 +109,8 @@ data class DriveFile(
     private fun extension(): String = name.substringAfterLast('.', "").lowercase()
 }
 
-/** An audio file with the `.lrc` that sits beside it, when the folder has one. */
-data class GDriveSong(val file: DriveFile, val lrc: DriveFile?)
+/** An audio file with the `.lrc` that sits beside it, when the folder has one; [shortcut] marks a song reached through one. */
+data class GDriveSong(val file: DriveFile, val lrc: DriveFile?, val shortcut: Boolean = false)
 
 /**
  * What one scan of a music root found. [truncated] is set when the folder limit
@@ -191,25 +191,31 @@ class DriveApi(
         // leave an entry in the queue that would look like a truncated scan.
         val planned = HashSet(listOf(folderId))
         val songs = ArrayList<GDriveSong>()
+        // One song per file id however many ways the scan reaches it: a shortcut in
+        // another folder must not list the same `gdrive:<id>` twice.
+        val byTarget = HashMap<String, Int>()
         while (queue.isNotEmpty() && visited.size < maxFolders) {
             val id = queue.removeFirst()
             if (!visited.add(id)) continue
             val entries = page(accessToken, "'${id.escape()}' in parents and trashed = false")
             val lyrics = HashMap<String, MutableList<DriveFile>>()
-            val audio = ArrayList<DriveFile>()
+            val audio = ArrayList<Pair<DriveFile, Boolean>>()
             for (entry in entries) {
                 if (entry.isShortcut && entry.shortcutTargetMimeType == FOLDER_MIME) {
                     entry.shortcutTargetId?.let { target -> if (planned.add(target)) queue.addLast(target) }
                     continue
                 }
-                val file = if (entry.isShortcut) resolveShortcut(accessToken, entry) ?: continue else entry
+                val throughShortcut = entry.isShortcut
+                val file = if (throughShortcut) resolveShortcut(accessToken, entry) ?: continue else entry
                 when {
                     file.isFolder -> if (planned.add(file.id)) queue.addLast(file.id)
                     file.isLrc -> lyrics.getOrPut(file.stem()) { mutableListOf() }.add(file)
-                    file.isAudio -> audio.add(file)
+                    file.isAudio -> audio.add(file to throughShortcut)
                 }
             }
-            audio.sortedBy { it.name.lowercase() }.forEach { song -> songs.add(GDriveSong(song, lyrics.beside(song))) }
+            audio.sortedBy { it.first.name.lowercase() }.forEach { (song, throughShortcut) ->
+                addSong(songs, byTarget, GDriveSong(song, lyrics.beside(song), shortcut = throughShortcut))
+            }
         }
         return GDriveScanResult(songs, visited.size, truncated = queue.isNotEmpty())
     }
@@ -368,6 +374,26 @@ class DriveApi(
         }
 
         fun isRateLimit(body: String): Boolean = RATE_LIMIT_REASONS.any { body.contains(it) } || body.contains("RESOURCE_EXHAUSTED")
+    }
+}
+
+/**
+ * Adds one song, or folds it into the entry the scan already has for its file id:
+ * a real file wins over a shortcut that points at it, two shortcuts keep the
+ * first, and an `.lrc` found beside either is kept.
+ */
+private fun addSong(songs: MutableList<GDriveSong>, byTarget: MutableMap<String, Int>, song: GDriveSong) {
+    val index = byTarget[song.file.id]
+    if (index == null) {
+        byTarget[song.file.id] = songs.size
+        songs.add(song)
+        return
+    }
+    val known = songs[index]
+    val lrc = known.lrc ?: song.lrc
+    songs[index] = when {
+        known.shortcut && !song.shortcut -> song.copy(lrc = lrc)
+        else -> known.copy(lrc = lrc)
     }
 }
 

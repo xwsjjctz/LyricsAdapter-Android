@@ -71,9 +71,14 @@ class GDriveLibrary(
     private val state = MutableStateFlow<List<CloudTrack>>(emptyList())
     private val statusState = MutableStateFlow<CloudStatus>(CloudStatus.NotConnected)
     private val syncState = MutableStateFlow(CloudSync())
+
+    /** Guards the job, its generation and the account transitions: a running sync and a disconnect never interleave. */
+    private val syncLock = Any()
+
     private var job: Job? = null
 
-    /** Which sync is the current one: a replaced or cancelled sync may not write the status or the progress any more. */
+    /** Which sync is the current one: a replaced, cancelled or disconnected one may not write state or progress any more. */
+    @Volatile
     private var attempt = 0
 
     val tracks: StateFlow<List<CloudTrack>> = state.asStateFlow()
@@ -83,13 +88,20 @@ class GDriveLibrary(
     init {
         scope.launch(Dispatchers.IO) {
             account.account.collect { drive ->
-                cancelJob()
-                if (!drive.connected) {
-                    state.value = emptyList()
-                    statusState.value = CloudStatus.NotConnected
-                } else {
-                    state.value = readCache()
-                    statusState.value = CloudStatus.Idle
+                synchronized(syncLock) {
+                    // Signing out (or in again) ends whatever was running, and its progress must not
+                    // linger as "syncing" in the page: the gate starts from a clean state.
+                    attempt += 1
+                    job?.cancel()
+                    job = null
+                    syncState.value = CloudSync()
+                    if (!drive.connected) {
+                        state.value = emptyList()
+                        statusState.value = CloudStatus.NotConnected
+                    } else {
+                        state.value = readCache()
+                        statusState.value = CloudStatus.Idle
+                    }
                 }
             }
         }
@@ -97,43 +109,23 @@ class GDriveLibrary(
 
     /** Scans the music root again; one already running is replaced. */
     fun refresh() {
-        if (!account.account.value.connected) return
-        cancelJob()
+        beginSync()
+    }
+
+    /**
+     * Starts a sync as the current generation and returns it, or null when the
+     * account is not signed in. The job is created under the same lock that a
+     * cancel or a disconnect takes, so neither can miss it.
+     */
+    private fun beginSync(): Int? = synchronized(syncLock) {
+        if (!account.account.value.connected) return null
+        attempt += 1
         val mine = attempt
+        job?.cancel()
         syncState.value = CloudSync(running = true)
         statusState.value = CloudStatus.Loading
-        job = scope.launch(Dispatchers.IO) {
-            try {
-                load(mine)
-                if (attempt != mine) return@launch
-                statusState.value = CloudStatus.Idle
-            } catch (cancelled: CancellationException) {
-                // A cancelled scan leaves the list alone; saying so is up to cancelSync().
-                if (attempt == mine) statusState.value = CloudStatus.Idle
-                throw cancelled
-            } catch (error: ScanTruncated) {
-                // A scan that stopped early is an answer to show, not a reason to hide the account:
-                // load() has already marked the cloud connected, so the songs it had stay visible.
-                if (attempt == mine) {
-                    statusState.value = CloudStatus.Failed(error.message.orEmpty())
-                    syncState.value = syncState.value.copy(
-                        running = false,
-                        truncated = true,
-                        error = error.message,
-                        finishedAtMillis = System.currentTimeMillis(),
-                    )
-                }
-            } catch (error: DriveException) {
-                Log.w(TAG, "Could not load the Drive library", error)
-                health.markUnreachable(CloudSource.GDrive)
-                if (attempt == mine) {
-                    statusState.value = CloudStatus.Failed(error.message.orEmpty())
-                    syncState.value = syncState.value.copy(running = false, error = error.message, finishedAtMillis = System.currentTimeMillis())
-                }
-            } finally {
-                if (attempt == mine) syncState.value = syncState.value.copy(running = false)
-            }
-        }
+        job = scope.launch(Dispatchers.IO) { runSync(mine) }
+        mine
     }
 
     /**
@@ -142,16 +134,20 @@ class GDriveLibrary(
      * complete one.
      */
     fun cancelSync() {
-        if (!syncState.value.running) return
-        cancelJob()
-        statusState.value = if (account.account.value.connected) CloudStatus.Idle else CloudStatus.NotConnected
-        syncState.value = syncState.value.copy(
-            running = false,
-            cancelled = true,
-            truncated = false,
-            error = null,
-            finishedAtMillis = System.currentTimeMillis(),
-        )
+        synchronized(syncLock) {
+            if (!syncState.value.running) return
+            attempt += 1
+            job?.cancel()
+            job = null
+            statusState.value = if (account.account.value.connected) CloudStatus.Idle else CloudStatus.NotConnected
+            syncState.value = syncState.value.copy(
+                running = false,
+                cancelled = true,
+                truncated = false,
+                error = null,
+                finishedAtMillis = System.currentTimeMillis(),
+            )
+        }
     }
 
     /**
@@ -160,18 +156,49 @@ class GDriveLibrary(
      * until the next sync, which a refresh starts again.
      */
     fun clearCache() {
-        cancelJob()
-        state.value = emptyList()
-        syncState.value = CloudSync()
-        statusState.value = if (account.account.value.connected) CloudStatus.Idle else CloudStatus.NotConnected
-        cacheFile.delete()
-        covers.deleteExcept(emptySet())
+        synchronized(syncLock) {
+            attempt += 1
+            job?.cancel()
+            job = null
+            state.value = emptyList()
+            syncState.value = CloudSync()
+            statusState.value = if (account.account.value.connected) CloudStatus.Idle else CloudStatus.NotConnected
+            cacheFile.delete()
+            covers.deleteExcept(emptySet())
+        }
     }
 
-    private fun cancelJob() {
-        attempt += 1
-        job?.cancel()
-        job = null
+    private suspend fun runSync(mine: Int) {
+        try {
+            load(mine)
+            if (attempt != mine) return
+            statusState.value = CloudStatus.Idle
+        } catch (cancelled: CancellationException) {
+            // A cancelled scan leaves the list alone; saying so is up to cancelSync() or the disconnect.
+            if (attempt == mine) statusState.value = CloudStatus.Idle
+            throw cancelled
+        } catch (error: ScanTruncated) {
+            // A scan that stopped early is an answer to show, not a reason to hide the account:
+            // load() has already marked the cloud connected, so the songs it had stay visible.
+            if (attempt == mine) {
+                statusState.value = CloudStatus.Failed(error.message.orEmpty())
+                syncState.value = syncState.value.copy(
+                    running = false,
+                    truncated = true,
+                    error = error.message,
+                    finishedAtMillis = System.currentTimeMillis(),
+                )
+            }
+        } catch (error: DriveException) {
+            Log.w(TAG, "Could not load the Drive library", error)
+            health.markUnreachable(CloudSource.GDrive)
+            if (attempt == mine) {
+                statusState.value = CloudStatus.Failed(error.message.orEmpty())
+                syncState.value = syncState.value.copy(running = false, error = error.message, finishedAtMillis = System.currentTimeMillis())
+            }
+        } finally {
+            if (attempt == mine) syncState.value = syncState.value.copy(running = false)
+        }
     }
 
     private suspend fun load(mine: Int) {
@@ -212,13 +239,13 @@ class GDriveLibrary(
                         val song = scan.songs[index]
                         slots[index] = probe(token, song)
                         syncState.value = syncState.value.copy(probed = done.incrementAndGet())
-                        if (flushed.incrementAndGet() % PROGRESS_FLUSH == 0) flush(rootId, slots)
+                        if (flushed.incrementAndGet() % PROGRESS_FLUSH == 0) flush(mine, rootId, slots)
                     }
                 }
             }.awaitAll()
         }
         publish(mine, slots, scan)
-        flush(rootId, slots)
+        flush(mine, rootId, slots)
     }
 
     /** Publishes a finished scan: the list, its cache and the counts the page shows. */
@@ -271,7 +298,7 @@ class GDriveLibrary(
 
     private fun placeholder(song: GDriveSong) = CloudTrack(
         path = song.file.id,
-        title = song.file.name.substringBeforeLast('.').ifBlank { song.file.name },
+        title = titleOf(song),
         artist = null,
         album = null,
         durationMs = 0,
@@ -282,14 +309,24 @@ class GDriveLibrary(
         source = CloudSource.GDrive,
         md5Checksum = song.file.md5Checksum,
         lrcFileId = song.lrc?.id,
+        sourceName = song.file.name,
     )
 
-    /** True when nothing about the song changed since it was read: size, time, checksum and its lyric file. */
+    /**
+     * True when nothing about the song changed since it was read: size, time,
+     * checksum, its lyric file, and the name the file or its shortcut is shown
+     * under — a rename must refresh the title, not be skipped as unchanged.
+     */
     private fun CloudTrack.matches(song: GDriveSong) =
         probed && size > 0 && size == song.file.size && lastModified == song.file.modifiedTime.orEmpty() &&
-            md5Checksum == song.file.md5Checksum && lrcFileId == song.lrc?.id
+            md5Checksum == song.file.md5Checksum && lrcFileId == song.lrc?.id && sourceName == song.file.name
 
-    private fun flush(rootId: String, slots: Array<CloudTrack?>) {
+    /** The name a song is listed under before its tags are read: the file's, without its extension. */
+    private fun titleOf(song: GDriveSong): String = song.file.name.substringBeforeLast('.').ifBlank { song.file.name }
+
+    private fun flush(mine: Int, rootId: String, slots: Array<CloudTrack?>) {
+        // A cancelled sync must not bring a cache back that clearCache() has just dropped.
+        if (attempt != mine) return
         val listed = slots.filterNotNull()
         try {
             val root = JSONObject()

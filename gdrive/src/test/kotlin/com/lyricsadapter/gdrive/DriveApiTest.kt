@@ -39,6 +39,14 @@ class DriveApiTest {
 
     private fun folder(id: String, name: String) = """{"id":"$id","name":"$name","mimeType":"application/vnd.google-apps.folder"}"""
 
+    private fun shortcut(id: String, targetId: String, name: String, mime: String = "audio/flac") =
+        """{"id":"$id","name":"$name","mimeType":"application/vnd.google-apps.shortcut",""" +
+            """"shortcutDetails":{"targetId":"$targetId","targetMimeType":"$mime"}}"""
+
+    private fun target(id: String, name: String, md5: String) =
+        """{"id":"$id","name":"$name","mimeType":"audio/flac","size":"2048",""" +
+            """"modifiedTime":"2026-12-02T09:00:00.000Z","md5Checksum":"$md5","trashed":false}"""
+
     private fun folderShortcut(id: String, targetId: String, name: String) =
         """{"id":"$id","name":"$name","mimeType":"application/vnd.google-apps.shortcut",""" +
             """"shortcutDetails":{"targetId":"$targetId","targetMimeType":"application/vnd.google-apps.folder"}}"""
@@ -182,6 +190,42 @@ class DriveApiTest {
         assertEquals("id,name,mimeType,size,modifiedTime,md5Checksum,trashed", live.url.queryParameter("fields"))
         assertEquals("/drive/v3/files/target-2", gone.url.encodedPath, "a target that is gone is asked for once and skipped")
         assertEquals("'root' in parents and trashed = false", listing.url.queryParameter("q"))
+    }
+
+    @Test
+    fun `lists one song per file id when shortcuts point at a file already in the folder`() = runTest {
+        server.enqueue(
+            files(
+                file("song-1", "Real.flac"),
+                shortcut("s-1", "song-1", "Real (shortcut).flac"),
+                shortcut("s-2", "song-1", "Real again.flac"),
+            ),
+        )
+        server.enqueue(MockResponse.Builder().code(200).body(target("song-1", "Real.flac", "md5-1")).build())
+        server.enqueue(MockResponse.Builder().code(200).body(target("song-1", "Real.flac", "md5-1")).build())
+
+        val scan = api().scanAudioFiles("access-1", folderId = "root")
+
+        val song = scan.songs.single()
+        assertEquals(1, scan.songs.size, "one gdrive:<id> however many ways the scan reaches it")
+        assertEquals("Real.flac", song.file.name, "the real file wins over a shortcut to it")
+        assertFalse(song.shortcut)
+        // The real file's own listing entry describes it; no metadata request is needed for it.
+        assertEquals(1234, song.file.size)
+        assertEquals("abcsong-1", song.file.md5Checksum)
+    }
+
+    @Test
+    fun `lists one song when only shortcuts point at the same file`() = runTest {
+        server.enqueue(files(shortcut("s-1", "song-1", "A.flac"), shortcut("s-2", "song-1", "B.flac")))
+        server.enqueue(MockResponse.Builder().code(200).body(target("song-1", "A.flac", "md5-1")).build())
+        server.enqueue(MockResponse.Builder().code(200).body(target("song-1", "A.flac", "md5-1")).build())
+
+        val scan = api().scanAudioFiles("access-1", folderId = "root")
+
+        val song = scan.songs.single()
+        assertEquals("A.flac", song.file.name, "the first shortcut is kept")
+        assertTrue(song.shortcut)
     }
 
     @Test

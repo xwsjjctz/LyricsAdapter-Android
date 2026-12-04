@@ -57,6 +57,8 @@ data class CloudTrack(
     val md5Checksum: String? = null,
     /** The `.lrc` beside a Drive song, whose id is part of that fingerprint. */
     val lrcFileId: String? = null,
+    /** The cloud file's own display name, part of the fingerprint so a renamed file refreshes its title. */
+    val sourceName: String? = null,
 ) {
     val trackId: String get() = when (source) {
         CloudSource.WebDav -> cloudTrackId(path)
@@ -97,7 +99,7 @@ data class CloudTrack(
         .put("durationMs", durationMs).put("size", size).put("lastModified", lastModified)
         .put("coverPath", coverPath).put("lyrics", lyrics)
         .put("wordLyrics", wordLyrics).put("wordLyricsFormat", wordLyricsFormat?.name).put("probed", probed)
-        .put("source", source.name).put("md5Checksum", md5Checksum).put("lrcFileId", lrcFileId)
+        .put("source", source.name).put("md5Checksum", md5Checksum).put("lrcFileId", lrcFileId).put("sourceName", sourceName)
 
     companion object {
         /** A track the WebDAV manifest describes, or that an earlier read knew and the file has not changed since. */
@@ -134,6 +136,7 @@ data class CloudTrack(
             source = json.optStringOrNull("source")?.let { name -> CloudSource.entries.firstOrNull { it.name == name } } ?: CloudSource.WebDav,
             md5Checksum = json.optStringOrNull("md5Checksum"),
             lrcFileId = json.optStringOrNull("lrcFileId"),
+            sourceName = json.optStringOrNull("sourceName"),
         )
 
         internal fun JSONObject.optStringOrNull(name: String): String? = if (isNull(name)) null else optString(name).ifEmpty { null }
