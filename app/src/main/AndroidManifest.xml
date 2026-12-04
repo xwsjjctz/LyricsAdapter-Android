@@ -3,6 +3,8 @@
 
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- The player keeps the CPU and the network awake while a long cloud song streams with the screen off. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Everything the app fetches — the WebDAV library, plugins' sources, updates, Google Drive — needs the network. -->
     <uses-permission android:name="android.permission.INTERNET" />
 

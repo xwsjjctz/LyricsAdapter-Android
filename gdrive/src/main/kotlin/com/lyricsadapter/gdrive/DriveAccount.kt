@@ -267,16 +267,17 @@ class DriveAccount(
 
     /**
      * An access token a later cloud slot can use, refreshed first when it is about
-     * to run out. The refresh is cancelled by [disconnect], and the token is only
-     * returned when the account is still the one this call started with: a
+     * to run out — or at once when [forceRefresh] is set, for a token the server
+     * has just refused. The refresh is cancelled by [disconnect], and the token is
+     * only returned when the account is still the one this call started with: a
      * disconnected account never hands out an old or freshly refreshed token.
      */
-    suspend fun accessToken(): String = mutex.withLock {
+    suspend fun accessToken(forceRefresh: Boolean = false): String = mutex.withLock {
         checkActiveLocked()
         val attempt = generation
         val token = coroutineScope {
             // Lazy, so the registration and the flag are decided together before any work starts.
-            val work = async(start = CoroutineStart.LAZY) { tokenLocked(attempt) }
+            val work = async(start = CoroutineStart.LAZY) { tokenLocked(attempt, forceRefresh) }
             synchronized(tokenGuard) {
                 if (disconnectPending) throw CancellationException("Disconnected")
                 tokenInFlight = work
@@ -339,10 +340,10 @@ class DriveAccount(
         return DriveClient(id, store.readClientSecret()?.takeIf { it.isNotBlank() })
     }
 
-    /** The token to send now: the stored one while it lasts, otherwise a fresh one from the refresh token. */
-    private suspend fun tokenLocked(attempt: Int): String {
+    /** The token to send now: the stored one while it lasts, otherwise — or when asked — a fresh one from the refresh token. */
+    private suspend fun tokenLocked(attempt: Int, forceRefresh: Boolean = false): String {
         val stored = store.readTokens() ?: throw DriveException("Not signed in")
-        return if (stored.expiresWithin(now(), EXPIRY_MARGIN_MILLIS)) refreshLocked(attempt, stored).accessToken else stored.accessToken
+        return if (forceRefresh || stored.expiresWithin(now(), EXPIRY_MARGIN_MILLIS)) refreshLocked(attempt, stored).accessToken else stored.accessToken
     }
 
     private suspend fun refreshLocked(attempt: Int, current: DriveTokens): DriveTokens {
