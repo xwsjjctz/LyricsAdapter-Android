@@ -3,8 +3,13 @@ package com.lyricsadapter.app
 import android.app.Application
 import android.content.Context
 import com.lyricsadapter.app.data.AppSettings
+import com.lyricsadapter.app.data.CloudHealth
+import com.lyricsadapter.app.data.CloudHeadProber
 import com.lyricsadapter.app.data.CloudLibrary
 import com.lyricsadapter.app.data.CoverStore
+import com.lyricsadapter.app.data.DriveFolderBrowser
+import com.lyricsadapter.app.data.GDriveLibrary
+import com.lyricsadapter.app.data.WebDavLibrary
 import com.lyricsadapter.app.data.FolderScanner
 import com.lyricsadapter.app.data.LibraryDatabase
 import com.lyricsadapter.app.data.LibraryRepository
@@ -21,9 +26,11 @@ import com.lyricsadapter.app.plugins.PluginCatalog
 import com.lyricsadapter.app.plugins.PluginRegistry
 import com.lyricsadapter.app.playback.SystemVolume
 import com.lyricsadapter.app.update.AppUpdater
+import com.lyricsadapter.gdrive.DriveApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.map
 import java.io.File
 
 class LyricsAdapterApplication : Application() {
@@ -45,13 +52,35 @@ class AppContainer(context: Context) {
         folders = settings.libraryFolders,
         exclusions = settings.folderExclusions,
     )
-    val cloud = CloudLibrary(
+    /** The Google Drive gate: desktop's OAuth client, the loopback authorisation and the tokens it keeps. */
+    val drive = googleDriveAccount(context, settings, secrets, scope)
+    /** How each cloud last answered, and for how long it has not: what the cloud slot hides and expires. */
+    val cloudHealth = CloudHealth(File(context.filesDir, "cloud-health.json"))
+    private val prober = CloudHeadProber(File(context.cacheDir, "cloud-heads"))
+    private val webdavLibrary = WebDavLibrary(
         settings = settings,
+        health = cloudHealth,
         cacheFile = File(context.filesDir, "cloud-library.json"),
         covers = CoverStore(File(context.filesDir, "cloud-covers")),
-        scratchDirectory = File(context.cacheDir, "cloud-heads"),
+        prober = prober,
         scope = scope,
     )
+    private val gdriveLibrary = GDriveLibrary(
+        account = drive,
+        api = DriveApi(),
+        settings = settings,
+        cacheFile = File(context.filesDir, "gdrive-library.json"),
+        covers = CoverStore(File(context.filesDir, "gdrive-covers")),
+        prober = prober,
+        health = cloudHealth,
+        scope = scope,
+    )
+    val cloud = CloudLibrary(settings, cloudHealth, webdavLibrary, gdriveLibrary, drive.account.map { it.connected }, scope)
+    /** The settings page's Drive folder browser. */
+    val driveBrowser = DriveFolderBrowser(drive, DriveApi())
+    /** The cloud lists themselves, for the settings page and the slot's source filter. */
+    val gdriveCloud: GDriveLibrary get() = gdriveLibrary
+    val webdavCloud: WebDavLibrary get() = webdavLibrary
     private val pluginStore = AndroidPluginStore(context, secrets)
     val plugins = PluginRegistry(context, File(context.filesDir, "plugins"), pluginStore, File(context.filesDir, "plugin-data")).also { registry ->
         pluginStore.onSecretsChanged = { registry.refresh() }
@@ -62,9 +91,6 @@ class AppContainer(context: Context) {
     val online = OnlineLibrary(sources, File(context.filesDir, "online-library.json"), scope)
     val downloads = OnlineDownloads(context.contentResolver, sources, library, File(context.cacheDir, "downloads"), scope)
     val player = PlayerConnection(context)
-
-    /** The Google Drive gate: desktop's OAuth client, the loopback authorisation and the tokens it keeps. */
-    val drive = googleDriveAccount(context, settings, secrets, scope)
 
     /** Newer versions of the app itself, from its releases. */
     val updater = AppUpdater(context, BuildConfig.UPDATE_FEED_URL, scope)

@@ -45,7 +45,7 @@ data class DriveTokens(
 }
 
 /** A request Google refused or could not answer, with a message for people; it never carries a token or a code. */
-class DriveException(message: String, cause: Throwable? = null) : IOException(message, cause)
+open class DriveException(message: String, cause: Throwable? = null) : IOException(message, cause)
 
 /**
  * OAuth 2.0's authorisation code flow with PKCE for a Desktop client, as RFC

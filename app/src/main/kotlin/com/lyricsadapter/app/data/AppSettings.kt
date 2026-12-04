@@ -102,6 +102,12 @@ class AppSettings(context: Context, private val secrets: SecretStore) {
     val gdriveClientId: Setting<String> =
         Setting(prefs, "gdriveClientId", prefs.getString("gdriveClientId", null).orEmpty()) { it }
 
+    /** The Drive folder the music lives in (My Drive when blank), and the name the page shows for it. */
+    val gdriveRootFolderId: Setting<String> =
+        Setting(prefs, "gdriveRootFolderId", prefs.getString("gdriveRootFolderId", null).orEmpty()) { it }
+    val gdriveRootFolderName: Setting<String> =
+        Setting(prefs, "gdriveRootFolderName", prefs.getString("gdriveRootFolderName", null).orEmpty()) { it }
+
     val focusBackgroundBlur = RangeSetting(prefs, "focusBgBlurRadius", 40..80, 80)
     val focusFontSize = RangeSetting(prefs, "focusLyricsFontSize", 24..40, 32)
     val focusLineSpacing = RangeSetting(prefs, "focusLyricLineSpacing", 12..48, 30)

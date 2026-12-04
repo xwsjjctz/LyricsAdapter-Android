@@ -41,6 +41,14 @@ fun googleDriveAccount(
     )
 }
 
+/**
+ * The Drive folder browser of the settings page: one listing at a time, with the
+ * account's token. It reads only, so a wrong folder costs a request, not a change.
+ */
+class DriveFolderBrowser(private val account: DriveAccount, private val api: DriveApi) {
+    suspend fun listFolders(parentId: String) = api.listFolders(account.accessToken(), parentId)
+}
+
 /** The client id in settings, the secret and the tokens in [SecretStore] (AES key in the Android Keystore). */
 private class SecretStoreDriveAccountStore(
     private val settings: AppSettings,
