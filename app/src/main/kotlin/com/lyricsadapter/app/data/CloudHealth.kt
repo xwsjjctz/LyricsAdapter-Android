@@ -47,6 +47,8 @@ class CloudHealth(private val file: File) {
         update(source, null)
     }
 
+    /** Both clouds report on their own threads: read, change and write happen one at a time. */
+    @Synchronized
     private fun update(source: CloudSource, health: SourceHealth?) {
         state.value = state.value.toMutableMap().apply { if (health == null) remove(source) else put(source, health) }
         write()
